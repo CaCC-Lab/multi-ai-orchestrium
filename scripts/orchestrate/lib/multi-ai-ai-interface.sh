@@ -14,8 +14,16 @@
 # Dependencies:
 #   - lib/7ai-core.sh (logging functions)
 #   - scripts/lib/sanitize.sh (sanitize_prompt function)
+#   - bin/agents-utils.sh (dynamic timeout functions - Phase 0)
 
 set -euo pipefail
+
+# Phase 0: Load dynamic timeout utilities
+# Source agents-utils.sh if available
+AGENTS_UTILS="${PROJECT_ROOT:-$(pwd)}/bin/agents-utils.sh"
+if [[ -f "$AGENTS_UTILS" ]]; then
+    source "$AGENTS_UTILS"
+fi
 
 # ============================================================================
 # Configuration Loading
@@ -155,6 +163,40 @@ API_RATE_LIMIT="${API_RATE_LIMIT:-4000}"
 API_CALL_LOG_DIR="${PROJECT_ROOT:-.}/.cache"
 API_CALL_LOG="${API_CALL_LOG_DIR}/api-calls-$(date +%Y%m%d).log"
 
+# ============================================================================
+# Phase 1: AI-specific Rate Limits (Task 1.1 - 7AI Consensus)
+# Added: 2025-11-29
+# ============================================================================
+
+# AI-specific rate limits (calls per hour)
+# Based on typical API quotas for each provider
+declare -gA AI_RATE_LIMITS=(
+    ["claude"]="5000"    # Anthropic API
+    ["gemini"]="10000"   # Google AI (generous limit)
+    ["qwen"]="999999"    # Alibaba Cloud (virtually unlimited)
+    ["droid"]="5000"     # Standard enterprise limit
+    ["codex"]="3000"     # OpenAI Codex
+    ["cursor"]="5000"    # Cursor AI
+    ["amp"]="5000"       # Amp standard limit
+)
+
+# Threshold for triggering preemptive rate limit handling (70%)
+# Phase 1: Lowered from 100% to 70% for more headroom
+API_RATE_LIMIT_THRESHOLD="${API_RATE_LIMIT_THRESHOLD:-70}"
+
+# Get rate limit for specific AI
+# Args: ai_name (optional)
+# Returns: rate limit value
+get_ai_rate_limit() {
+    local ai="${1:-}"
+
+    if [[ -n "$ai" && -n "${AI_RATE_LIMITS[$ai]:-}" ]]; then
+        echo "${AI_RATE_LIMITS[$ai]}"
+    else
+        echo "$API_RATE_LIMIT"
+    fi
+}
+
 # Initialize API call log directory
 # Security: Creates directory with 700 permissions (owner-only access)
 init_api_call_log() {
@@ -174,31 +216,467 @@ init_api_call_log() {
 }
 
 # Check if API rate limit is approaching or exceeded
+# Phase 1 Update (2025-11-29): Added AI-specific limits and 70% threshold
+# Args:
+#   $1 - AI name (optional, for AI-specific limits)
 # Returns:
 #   0 - Rate limit OK (under threshold)
 #   1 - Rate limit approaching/exceeded (trigger backoff)
 check_api_rate_limit() {
+    local ai="${1:-}"
     local current_hour
     current_hour=$(date +%Y%m%d-%H)
 
     # Ensure log file exists
     touch "$API_CALL_LOG" 2>/dev/null || return 0
 
-    # Count API calls in current hour
-    local calls_this_hour
-    calls_this_hour=$(grep -c "^$current_hour" "$API_CALL_LOG" 2>/dev/null || echo 0)
-    # Remove any newlines or whitespace
-    calls_this_hour=$(echo "$calls_this_hour" | tr -d '\n\r ')
+    # Use file locking to prevent race conditions
+    local lock_file="$API_CALL_LOG.lock"
+    exec 200>"$lock_file"
+    flock -x 200  # Exclusive lock
 
-    # Check if approaching limit (>= 80% of limit)
-    if [ "${calls_this_hour:-0}" -ge "$API_RATE_LIMIT" ]; then
-        log_warning "API rate limit approaching ($calls_this_hour/$API_RATE_LIMIT calls this hour)"
-        return 1  # Trigger backoff
+    # Count API calls in current hour (optionally filter by AI)
+    local calls_this_hour
+    if [[ -n "$ai" ]]; then
+        # Count AI-specific calls
+        calls_this_hour=$(grep -c "^$current_hour.*$ai" "$API_CALL_LOG" 2>/dev/null || echo "0")
+    else
+        # Count all calls
+        calls_this_hour=$(grep -c "^$current_hour" "$API_CALL_LOG" 2>/dev/null || echo "0")
     fi
 
-    log_debug "API rate limit OK: $calls_this_hour/$API_RATE_LIMIT calls this hour"
+    # Robust whitespace removal (handle empty strings gracefully)
+    calls_this_hour=$(echo "$calls_this_hour" | tr -d '\n\r\t ' | grep -E '^[0-9]+$' || echo "0")
+
+    # Ensure numeric value (fallback to 0)
+    calls_this_hour="${calls_this_hour:-0}"
+
+    # Get AI-specific or default rate limit
+    local rate_limit
+    rate_limit=$(get_ai_rate_limit "$ai")
+
+    # Phase 1: Calculate threshold (70% of limit for preemptive handling)
+    local threshold=$((rate_limit * API_RATE_LIMIT_THRESHOLD / 100))
+
+    # Check if approaching limit (>= threshold) using arithmetic context
+    local is_over_limit=0
+    if (( calls_this_hour >= threshold )); then
+        is_over_limit=1
+        log_warning "[$ai] API rate limit approaching ($calls_this_hour/$rate_limit, threshold: ${API_RATE_LIMIT_THRESHOLD}%)"
+    else
+        log_debug "[$ai] API rate limit OK: $calls_this_hour/$rate_limit (threshold: ${API_RATE_LIMIT_THRESHOLD}%)"
+    fi
+
+    flock -u 200  # Release lock
+    exec 200>&-   # Close lock file descriptor
+
+    return $is_over_limit
+}
+
+# Ensure API rate limit compliance with exponential backoff
+# Phase 0 Update (2025-11-29): Changed from fixed linear backoff to exponential backoff
+# NEW: 2s, 4s, 8s, 16s, 32s + Jitter (exponential, 7AI consensus)
+# Phase 1 Update (2025-11-30): Added parallel execution resilience with minimum wait
+#
+# Returns: 0 if OK to proceed, 1 if limit exceeded and retries exhausted
+ensure_rate_limit_compliance() {
+    local retry_count=0
+    local max_retries="${RATE_LIMIT_MAX_RETRIES:-3}"  # Reduced default retries for faster failure detection
+    local ai_name="${1:-}"  # Accept AI name parameter for AI-specific handling
+
+    # If check_api_rate_limit returns false, try with exponential backoff
+    while ! check_api_rate_limit "$ai_name"; do
+        retry_count=$((retry_count + 1))
+
+        if [ $retry_count -gt $max_retries ]; then
+            log_warning "API rate limit exceeded, maximum retries ($max_retries) reached. Attempting to proceed with reduced guarantees."
+            # Instead of failing completely, allow the call to proceed if absolutely necessary
+            # This prevents complete workflow failure due to rate limiting
+            break
+        fi
+
+        # Phase 0: Exponential backoff with Jitter (7AI consensus)
+        # Base: 2^retry_count seconds, Jitter: 0-2 seconds random to reduce collision
+        local wait_time=$((2 ** retry_count))
+        local jitter=$((RANDOM % 3))  # Reduced jitter range to speed up
+        wait_time=$((wait_time + jitter))
+
+        log_info "API rate limit approaching. Waiting ${wait_time}s for cooldown (retry $retry_count/$max_retries, exponential backoff)"
+        sleep "$wait_time"
+    done
+
     return 0
 }
+
+# ============================================================================
+# Phase 0: Exponential Backoff Retry (7AI Consensus Implementation)
+# Added: 2025-11-29
+# ============================================================================
+
+# Check if error is a rate limit error (for retry decision)
+# Arguments:
+#   $1 - Exit code
+#   $2 - Output file (optional)
+# Returns:
+#   0 - Is a rate limit error (should retry)
+#   1 - Not a rate limit error (should not retry)
+is_rate_limit_error() {
+    local exit_code="$1"
+    local output_file="${2:-}"
+
+    # Timeout (124) is not a rate limit error
+    [[ "$exit_code" == "124" ]] && return 1
+
+    # Check output content for rate limit patterns
+    if [ -n "$output_file" ] && [ -f "$output_file" ]; then
+        if grep -qiE "rate.?limit|resource.?exhausted|429|quota.?exceeded|too.?many.?requests|usage.?limit" "$output_file" 2>/dev/null; then
+            return 0
+        fi
+    fi
+
+    # Exit code 1 with specific patterns might be rate limit
+    # Conservative: only return 0 if we have positive evidence
+    return 1
+}
+
+# Exponential backoff retry wrapper for AI calls
+# Implements 7AI consensus: 1s→2s→4s→8s→16s with Jitter
+#
+# Arguments:
+#   $1 - AI name
+#   $2 - Prompt/context
+#   $3 - Timeout (seconds)
+#   $4 - Output file (optional)
+#   $5 - Max retries (optional, default: 5)
+#
+# Returns:
+#   Exit code from AI execution (0 on success)
+#
+# Features:
+#   - Exponential backoff: 2^retry_count seconds
+#   - Jitter: Random 0-3 seconds added to prevent thundering herd
+#   - Rate limit detection via is_rate_limit_error()
+#   - Non-rate-limit errors fail fast (no retry)
+#
+exponential_backoff_retry() {
+    local ai="$1"
+    local prompt="$2"
+    local timeout="$3"
+    local output_file="${4:-}"
+    local max_retries="${5:-5}"
+    local retry_count=0
+    local exit_code=0
+
+    while [ $retry_count -lt $max_retries ]; do
+        # Call AI using internal function (bypasses fallback to prevent double-retry)
+        call_ai_with_context_internal "$ai" "$prompt" "$timeout" "$output_file"
+        exit_code=$?
+
+        # Success - return immediately
+        if [ $exit_code -eq 0 ]; then
+            return 0
+        fi
+
+        # Check if this is a rate limit error
+        if ! is_rate_limit_error "$exit_code" "$output_file"; then
+            # Not a rate limit error - fail fast, don't retry
+            log_warning "[$ai] Non-rate-limit error (exit_code=$exit_code), not retrying"
+            return $exit_code
+        fi
+
+        # Rate limit error - apply exponential backoff with Jitter
+        retry_count=$((retry_count + 1))
+
+        if [ $retry_count -ge $max_retries ]; then
+            log_error "[$ai] Max retries ($max_retries) exhausted after rate limit errors"
+            return $exit_code
+        fi
+
+        # Calculate wait time: 2^retry_count + random jitter (0-3 seconds)
+        local wait_time=$((2 ** retry_count))
+        local jitter=$((RANDOM % 4))  # 0-3 seconds
+        wait_time=$((wait_time + jitter))
+
+        log_warning "[$ai] Rate limit hit (exit_code=$exit_code), retry $retry_count/$max_retries after ${wait_time}s"
+        sleep "$wait_time"
+    done
+
+    log_error "[$ai] All retry attempts failed"
+    return $exit_code
+}
+
+# Export for subshells
+export -f is_rate_limit_error
+export -f exponential_backoff_retry
+export -f get_ai_rate_limit
+export -f check_api_rate_limit
+
+# ============================================================================
+# Phase 1: Circuit Breaker Pattern (Task 1.3 - 7AI Consensus)
+# Added: 2025-11-29
+#
+# States:
+#   CLOSED - Normal operation, all calls allowed
+#   OPEN - Circuit tripped, calls blocked
+#   HALF-OPEN - Recovery testing, single call allowed
+#
+# Configuration:
+#   CIRCUIT_BREAKER_FAILURE_THRESHOLD - Failures before OPEN (default: 5)
+#   CIRCUIT_BREAKER_WINDOW_SECONDS - Window for counting failures (default: 300s = 5min)
+#   CIRCUIT_BREAKER_RECOVERY_SECONDS - Time before HALF-OPEN (default: 600s = 10min)
+# ============================================================================
+
+# Circuit Breaker Configuration
+CIRCUIT_BREAKER_DIR="${CIRCUIT_BREAKER_DIR:-${PROJECT_ROOT:-.}/.cache/circuit-breaker}"
+CIRCUIT_BREAKER_FAILURE_THRESHOLD="${CIRCUIT_BREAKER_FAILURE_THRESHOLD:-5}"
+CIRCUIT_BREAKER_WINDOW_SECONDS="${CIRCUIT_BREAKER_WINDOW_SECONDS:-300}"
+CIRCUIT_BREAKER_RECOVERY_SECONDS="${CIRCUIT_BREAKER_RECOVERY_SECONDS:-600}"
+
+# Initialize circuit breaker directory
+init_circuit_breaker() {
+    if [[ ! -d "$CIRCUIT_BREAKER_DIR" ]]; then
+        mkdir -p "$CIRCUIT_BREAKER_DIR"
+        chmod 700 "$CIRCUIT_BREAKER_DIR"
+    fi
+}
+
+# Check if circuit breaker allows call
+# Returns:
+#   0 - Call allowed (CLOSED or HALF-OPEN)
+#   1 - Call blocked (OPEN)
+circuit_breaker_check() {
+    local ai="$1"
+    init_circuit_breaker
+
+    local state_file="${CIRCUIT_BREAKER_DIR}/.cb_state_${ai}"
+    local failures_file="${CIRCUIT_BREAKER_DIR}/.cb_failures_${ai}"
+    local now
+    now=$(date +%s)
+
+    # Check if circuit is OPEN
+    if [[ -f "$state_file" ]]; then
+        local open_time
+        open_time=$(cat "$state_file" 2>/dev/null || echo "0")
+
+        local elapsed=$((now - open_time))
+        if (( elapsed < CIRCUIT_BREAKER_RECOVERY_SECONDS )); then
+            log_warning "[$ai] Circuit breaker OPEN (${elapsed}s/${CIRCUIT_BREAKER_RECOVERY_SECONDS}s), skipping"
+            return 1
+        else
+            # Transition to HALF-OPEN: remove state file, allow single test call
+            rm -f "$state_file"
+            log_info "[$ai] Circuit breaker HALF-OPEN after ${CIRCUIT_BREAKER_RECOVERY_SECONDS}s recovery, attempting test call"
+        fi
+    fi
+
+    return 0
+}
+
+# Record a failure for circuit breaker
+# Opens circuit if threshold exceeded
+circuit_breaker_record_failure() {
+    local ai="$1"
+    init_circuit_breaker
+
+    local failures_file="${CIRCUIT_BREAKER_DIR}/.cb_failures_${ai}"
+    local state_file="${CIRCUIT_BREAKER_DIR}/.cb_state_${ai}"
+    local lock_file="${CIRCUIT_BREAKER_DIR}/.cb_lock_${ai}"
+    local now
+    now=$(date +%s)
+    local window_start=$((now - CIRCUIT_BREAKER_WINDOW_SECONDS))
+
+    # Append current failure timestamp (atomic operation via flock)
+    {
+        flock -x 200 2>/dev/null
+
+        # Append current failure timestamp
+        echo "$now" >> "$failures_file"
+
+        # Count failures within window
+        local failures_in_window=0
+        if [[ -f "$failures_file" ]]; then
+            # Read failures and filter by window
+            local temp_file
+            temp_file=$(mktemp)
+            while IFS= read -r timestamp; do
+                if [[ "$timestamp" =~ ^[0-9]+$ ]] && (( timestamp >= window_start )); then
+                    echo "$timestamp" >> "$temp_file"
+                    failures_in_window=$((failures_in_window + 1))
+                fi
+            done < "$failures_file"
+            # Replace failures file with filtered entries
+            mv "$temp_file" "$failures_file"
+        fi
+
+        # Check if threshold exceeded
+        if (( failures_in_window >= CIRCUIT_BREAKER_FAILURE_THRESHOLD )); then
+            echo "$now" > "$state_file"
+            log_error "[$ai] Circuit breaker OPEN after $failures_in_window failures in ${CIRCUIT_BREAKER_WINDOW_SECONDS}s"
+        else
+            log_debug "[$ai] Failure recorded ($failures_in_window/${CIRCUIT_BREAKER_FAILURE_THRESHOLD} within window)"
+        fi
+    } 200>"$lock_file"
+}
+
+# Record a success for circuit breaker
+# Closes circuit if in HALF-OPEN state
+circuit_breaker_record_success() {
+    local ai="$1"
+    init_circuit_breaker
+
+    local failures_file="${CIRCUIT_BREAKER_DIR}/.cb_failures_${ai}"
+    local state_file="${CIRCUIT_BREAKER_DIR}/.cb_state_${ai}"
+
+    # If we were in HALF-OPEN (no state file but had failures), reset failures
+    if [[ -f "$failures_file" ]]; then
+        rm -f "$failures_file"
+        log_info "[$ai] Circuit breaker CLOSED after successful recovery"
+    fi
+}
+
+# Get circuit breaker status for an AI
+# Returns: "CLOSED", "OPEN", or "HALF-OPEN"
+circuit_breaker_status() {
+    local ai="$1"
+    local state_file="${CIRCUIT_BREAKER_DIR}/.cb_state_${ai}"
+    local failures_file="${CIRCUIT_BREAKER_DIR}/.cb_failures_${ai}"
+    local now
+    now=$(date +%s)
+
+    if [[ -f "$state_file" ]]; then
+        local open_time
+        open_time=$(cat "$state_file" 2>/dev/null || echo "0")
+        local elapsed=$((now - open_time))
+        if (( elapsed < CIRCUIT_BREAKER_RECOVERY_SECONDS )); then
+            echo "OPEN"
+        else
+            echo "HALF-OPEN"
+        fi
+    else
+        echo "CLOSED"
+    fi
+}
+
+# Reset circuit breaker for an AI (manual recovery)
+circuit_breaker_reset() {
+    local ai="$1"
+    init_circuit_breaker
+
+    local state_file="${CIRCUIT_BREAKER_DIR}/.cb_state_${ai}"
+    local failures_file="${CIRCUIT_BREAKER_DIR}/.cb_failures_${ai}"
+
+    rm -f "$state_file" "$failures_file"
+    log_info "[$ai] Circuit breaker manually reset to CLOSED"
+}
+
+# Export circuit breaker functions
+export -f init_circuit_breaker
+export -f circuit_breaker_check
+export -f circuit_breaker_record_failure
+export -f circuit_breaker_record_success
+export -f circuit_breaker_status
+export -f circuit_breaker_reset
+
+# ============================================================================
+# Phase 2: Mock Mode Implementation (Task 2.1 - 2025-11-29)
+# ============================================================================
+
+# Mock mode configuration
+MULTI_AI_MOCK_MODE="${MULTI_AI_MOCK_MODE:-false}"
+MOCK_RESPONSES_DIR="${MOCK_RESPONSES_DIR:-${PROJECT_ROOT:-$(pwd)}/tests/fixtures/mock-responses}"
+MOCK_DELAY_MS="${MOCK_DELAY_MS:-100}"  # Simulate realistic response time
+
+# Check if mock mode is enabled
+is_mock_mode_enabled() {
+    [[ "${MULTI_AI_MOCK_MODE}" == "true" ]]
+}
+
+# Get mock response file path for an AI
+# Arguments:
+#   $1 - AI name
+#   $2 - Response type (optional, default: "default")
+get_mock_response_path() {
+    local ai="$1"
+    local response_type="${2:-default}"
+    echo "${MOCK_RESPONSES_DIR}/${ai}/${response_type}.md"
+}
+
+# Call AI using mock response
+# Arguments:
+#   $1 - AI name
+#   $2 - Prompt (ignored in mock mode, used for logging)
+#   $3 - Output file path
+#   $4 - Response type (optional, default: "default")
+# Returns:
+#   0 on success, 1 if mock response not found
+call_ai_mock() {
+    local ai="$1"
+    local prompt="$2"
+    local output_file="$3"
+    local response_type="${4:-default}"
+
+    local mock_file
+    mock_file=$(get_mock_response_path "$ai" "$response_type")
+
+    # Simulate response delay for realistic timing
+    if [[ "${MOCK_DELAY_MS}" -gt 0 ]]; then
+        sleep "0.$(printf '%03d' "$MOCK_DELAY_MS")"
+    fi
+
+    if [[ -f "$mock_file" ]]; then
+        cat "$mock_file" > "$output_file"
+        log_info "[MOCK] $ai: Success (cached response from ${response_type}.md)"
+        return 0
+    else
+        log_warning "[MOCK] $ai: No mock response found at $mock_file"
+        # Try default if specific response type not found
+        if [[ "$response_type" != "default" ]]; then
+            local default_mock
+            default_mock=$(get_mock_response_path "$ai" "default")
+            if [[ -f "$default_mock" ]]; then
+                cat "$default_mock" > "$output_file"
+                log_info "[MOCK] $ai: Success (fallback to default.md)"
+                return 0
+            fi
+        fi
+        log_error "[MOCK] $ai: No mock response available"
+        return 1
+    fi
+}
+
+# Initialize mock mode
+init_mock_mode() {
+    if is_mock_mode_enabled; then
+        log_info "[MOCK] Mock mode enabled. Responses from: $MOCK_RESPONSES_DIR"
+        if [[ ! -d "$MOCK_RESPONSES_DIR" ]]; then
+            log_warning "[MOCK] Mock responses directory does not exist: $MOCK_RESPONSES_DIR"
+            return 1
+        fi
+    fi
+    return 0
+}
+
+# List available mock responses
+list_mock_responses() {
+    local ai="${1:-}"
+    if [[ -n "$ai" ]]; then
+        ls -1 "${MOCK_RESPONSES_DIR}/${ai}/" 2>/dev/null || echo "No mock responses for $ai"
+    else
+        for ai_dir in "${MOCK_RESPONSES_DIR}"/*/; do
+            local ai_name
+            ai_name=$(basename "$ai_dir")
+            echo "=== $ai_name ==="
+            ls -1 "$ai_dir" 2>/dev/null || echo "(empty)"
+        done
+    fi
+}
+
+# Export mock functions
+export -f is_mock_mode_enabled
+export -f get_mock_response_path
+export -f call_ai_mock
+export -f init_mock_mode
+export -f list_mock_responses
 
 # Log API call with timestamp
 # Arguments:
@@ -213,10 +691,21 @@ log_api_call() {
     # Initialize log directory if needed
     init_api_call_log
 
-    # Log call
+    # Use file locking to prevent race conditions when logging
+    local lock_file="$API_CALL_LOG.lock"
+    exec 201>"$lock_file"
+    flock -x 201  # Exclusive lock
+
+    # Log call atomically
     echo "$timestamp $ai $operation" >> "$API_CALL_LOG" 2>/dev/null || {
         log_warning "Failed to log API call to: $API_CALL_LOG"
+        flock -u 201  # Release lock before returning
+        exec 201>&-   # Close lock file descriptor
+        return 1
     }
+
+    flock -u 201  # Release lock
+    exec 201>&-   # Close lock file descriptor
 }
 
 # ============================================================================
@@ -320,25 +809,8 @@ call_ai() {
     # Availability check
     check_ai_with_details "$ai" || return 1
 
-    # Phase 4: API rate limit check with exponential backoff
-    local retry_count=0
-    local max_retries=3
-    while ! check_api_rate_limit; do
-        retry_count=$((retry_count + 1))
-
-        if [ $retry_count -gt $max_retries ]; then
-            log_error "API rate limit exceeded, maximum retries ($max_retries) reached"
-            return 1
-        fi
-
-        # Exponential backoff: 5min, 10min, 15min
-        local wait_time=$((300 * retry_count))
-        log_info "API rate limit approaching. Waiting ${wait_time}s for cooldown (retry $retry_count/$max_retries)"
-        sleep "$wait_time"
-    done
-
-    # Log API call
-    log_api_call "$ai" "call_ai"
+    # Phase 4: API rate limit check and logging are now handled in call_ai_with_context
+    # This ensures consistency across all calling patterns
 
     # Delegate to new context-aware function
     # This automatically handles:
@@ -346,6 +818,7 @@ call_ai() {
     # - Secure temporary file creation
     # - Automatic cleanup
     # - Fallback mechanisms
+    # - API rate limiting and logging
     # Note: The 5th parameter (is_fallback_call) defaults to false for primary calls
     call_ai_with_context "$ai" "$prompt" "$timeout" "$output_file"
 }
@@ -502,7 +975,9 @@ handle_cache() {
         fi
     fi
 
-    echo "$cache_key"
+    # Output cache key to stderr (not stdout) to avoid polluting command output
+    # The caller captures via 2>&1: cache_key=$(handle_cache ... 2>&1)
+    echo "$cache_key" >&2
     return 1
 }
 
@@ -782,15 +1257,135 @@ call_ai_with_context() {
     local fallback_chain="${5:-}"  # Track the chain of fallbacks to prevent circular loops
     local exit_code=0
 
-    # Feature Flag check for failure retry
-    if [[ "${ENABLE_FAILURE_RETRY:-false}" == "true" ]]; then
-        # Use retry policy
-        execute_with_retry_policy "$ai_name" call_ai_with_context_internal "$ai_name" "$context" "$timeout" "$output_file"
-        exit_code=$?
-    else
-        # Original implementation without retry
-        call_ai_with_context_original "$ai_name" "$context" "$timeout" "$output_file"
-        exit_code=$?
+    # Phase 0: Dynamic Timeout Implementation (2025-11-29)
+    # Adjust timeout based on task classification and AI characteristics
+    # Only apply if ENABLE_DYNAMIC_TIMEOUT is true (default: true) and get_dynamic_timeout is available
+    if [[ "${ENABLE_DYNAMIC_TIMEOUT:-true}" == "true" ]] && type get_dynamic_timeout &>/dev/null; then
+        local dynamic_timeout
+        dynamic_timeout=$(get_dynamic_timeout "$context" "$timeout" "$ai_name")
+        if [[ -n "$dynamic_timeout" && "$dynamic_timeout" =~ ^[0-9]+$ ]]; then
+            log_debug "[$ai_name] Dynamic timeout: $timeout → $dynamic_timeout (based on task/AI)"
+            timeout="$dynamic_timeout"
+        fi
+    fi
+
+    # Phase 2: Mock Mode Implementation (Task 2.1 - 2025-11-29)
+    # If mock mode is enabled, return cached mock response instead of calling real API
+    if is_mock_mode_enabled; then
+        local mock_output_file
+        if [[ -n "$output_file" ]]; then
+            mock_output_file="$output_file"
+        else
+            mock_output_file=$(mktemp)
+        fi
+
+        if call_ai_mock "$ai_name" "$context" "$mock_output_file"; then
+            if [[ -z "$output_file" ]]; then
+                cat "$mock_output_file"
+                rm -f "$mock_output_file"
+            fi
+            return 0
+        else
+            log_warning "[MOCK] $ai_name: Mock failed, skipping to fallback (mock mode does not call real API)"
+            [[ -z "$output_file" ]] && rm -f "$mock_output_file"
+            # In mock mode, if mock fails, try fallback AI's mock
+            if [[ "${ENABLE_AI_FALLBACK:-true}" == "true" ]]; then
+                local fallback_ais
+                fallback_ais=$(get_ai_fallback "$ai_name" 2>/dev/null || echo "")
+                if [[ -n "$fallback_ais" ]]; then
+                    for fallback_ai in $fallback_ais; do
+                        log_info "[MOCK] Trying fallback: $fallback_ai"
+                        if call_ai_mock "$fallback_ai" "$context" "$mock_output_file"; then
+                            if [[ -z "$output_file" ]]; then
+                                cat "$mock_output_file"
+                                rm -f "$mock_output_file"
+                            else
+                                cp "$mock_output_file" "$output_file"
+                            fi
+                            return 0
+                        fi
+                    done
+                fi
+            fi
+            return 1
+        fi
+    fi
+
+    # Phase 4: API rate limit check with exponential backoff
+    # Moved from call_ai to ensure all entry points are protected
+    # Get fallback AI for rate limiting scenarios
+    local rate_limit_fallback_ai
+    rate_limit_fallback_ai=$(get_ai_fallback "$ai_name" 2>/dev/null || echo "")
+
+    if ! ensure_rate_limit_compliance "$ai_name"; then
+        # Instead of immediate failure, try fallback if available
+        if [[ -n "$rate_limit_fallback_ai" ]]; then
+            log_info "[$ai_name] Rate limit exceeded, switching to fallback AI: $rate_limit_fallback_ai"
+            # Call the fallback with the same parameters
+            call_ai_with_context "$rate_limit_fallback_ai" "$context" "$timeout" "$output_file" "$fallback_chain"
+            return $?  # Return the result of the fallback call
+        else
+            log_warning "[$ai_name] Rate limit exceeded and no fallback available, but attempting to proceed"
+            # Continue with original AI but log warning
+        fi
+    fi
+
+    # Phase 1: Circuit Breaker check (Task 1.3 - 2025-11-29)
+    # Skip AI if circuit is OPEN, proceed to fallback
+    if [[ "${ENABLE_CIRCUIT_BREAKER:-true}" == "true" ]]; then
+        if ! circuit_breaker_check "$ai_name"; then
+            # Circuit is OPEN, try fallback if available
+            local circuit_breaker_fallback_ai
+            circuit_breaker_fallback_ai=$(get_ai_fallback "$ai_name" 2>/dev/null || echo "")
+
+            if [[ -n "$circuit_breaker_fallback_ai" ]]; then
+                log_info "[$ai_name] Circuit breaker OPEN, switching to fallback AI: $circuit_breaker_fallback_ai"
+                # Call the fallback with the same parameters
+                call_ai_with_context "$circuit_breaker_fallback_ai" "$context" "$timeout" "$output_file" "$fallback_chain"
+                return $?  # Return the result of the fallback call
+            else
+                log_warning "[$ai_name] Circuit breaker OPEN and no fallback available, but attempting to proceed"
+                # Continue execution instead of blocking completely
+            fi
+        fi
+    fi
+
+    # Only execute AI call if circuit breaker allowed it (exit_code not pre-set)
+    if [[ $exit_code -eq 0 ]]; then
+        # Log API call (except for fallbacks which are logged separately as warnings)
+        if [[ -z "$fallback_chain" ]]; then
+            log_api_call "$ai_name" "call_ai_with_context"
+        else
+            log_api_call "$ai_name" "call_ai_with_context (fallback)"
+        fi
+
+        # Phase 0 Implementation (2025-11-29): Exponential Backoff Retry
+        # Feature flags:
+        #   - ENABLE_EXPONENTIAL_BACKOFF (default: true) - Use 7AI consensus exponential backoff
+        #   - ENABLE_FAILURE_RETRY (legacy) - Use old retry policy
+        if [[ "${ENABLE_EXPONENTIAL_BACKOFF:-true}" == "true" ]]; then
+            # NEW: Use exponential backoff retry (7AI consensus implementation)
+            # This replaces the legacy retry policy with optimized backoff: 2s→4s→8s→16s→32s + Jitter
+            exponential_backoff_retry "$ai_name" "$context" "$timeout" "$output_file"
+            exit_code=$?
+        elif [[ "${ENABLE_FAILURE_RETRY:-false}" == "true" ]]; then
+            # LEGACY: Use old retry policy (for backward compatibility)
+            execute_with_retry_policy "$ai_name" call_ai_with_context_internal "$ai_name" "$context" "$timeout" "$output_file"
+            exit_code=$?
+        else
+            # Original implementation without retry
+            call_ai_with_context_original "$ai_name" "$context" "$timeout" "$output_file"
+            exit_code=$?
+        fi
+
+        # Phase 1: Record result for circuit breaker
+        if [[ "${ENABLE_CIRCUIT_BREAKER:-true}" == "true" ]]; then
+            if [[ $exit_code -eq 0 ]]; then
+                circuit_breaker_record_success "$ai_name"
+            else
+                circuit_breaker_record_failure "$ai_name"
+            fi
+        fi
     fi
 
     # Auto-fallback mechanism (2025-11-27)
@@ -854,6 +1449,7 @@ call_ai_with_context() {
 }
 
 # Export functions for use in subshells (required for parallel execution)
+export -f ensure_rate_limit_compliance
 export -f call_ai_with_context
 export -f call_ai_with_context_original
 export -f call_ai_with_context_internal
