@@ -70,6 +70,10 @@ bash scripts/check-multi-ai-tools.sh
 ### オーケストレーション
 
 ```bash
+# v4.0 新構造（推奨）
+source engine/orchestration/orchestrate.sh
+
+# レガシー（v5.0で廃止予定）
 source scripts/orchestrate/orchestrate-multi-ai.sh
 
 # 高速プロトタイプ（2-4分）
@@ -92,22 +96,32 @@ multi-ai-review-after "プルリクエスト #123"
 
 ```bash
 # 自動ルーティング（Git diff解析で最適なレビューを選択）
-bash scripts/review-dispatcher.sh
+bash engine/review/dispatcher.sh              # v4.0新構造
+bash scripts/review-dispatcher.sh             # レガシー
 
 # 統一インターフェース
-bash scripts/multi-ai-review.sh --type security   # セキュリティレビュー
-bash scripts/multi-ai-review.sh --type quality    # 品質レビュー
-bash scripts/multi-ai-review.sh --type all        # 全レビュー統合
+bash engine/review/runners/multi-ai-review.sh --type security   # v4.0
+bash scripts/multi-ai-review.sh --type quality                  # レガシー
+bash scripts/multi-ai-review.sh --type all
 
-# AI個別レビュー
-bash scripts/gemini-review.sh --commit abc123     # Gemini
-bash scripts/qwen-review.sh --commit abc123       # Qwen
-bash scripts/claude-review.sh --commit abc123     # Claude
+# AI個別レビュー（v4.0新構造）
+bash engine/review/ai-specific/gemini-review.sh --commit abc123
+bash engine/review/ai-specific/qwen-review.sh --commit abc123
+bash engine/review/ai-specific/claude-review.sh --commit abc123
+
+# AI個別レビュー（レガシー）
+bash scripts/gemini-review.sh --commit abc123
+bash scripts/qwen-review.sh --commit abc123
+bash scripts/claude-review.sh --commit abc123
 ```
 
 ### TDDワークフロー
 
 ```bash
+# v4.0新構造
+source engine/tdd/tdd-orchestrator.sh
+
+# レガシー
 source scripts/tdd/tdd-multi-ai.sh
 
 export TDD_PROFILE=balanced  # classic_cycle, speed_first, quality_first
@@ -251,6 +265,9 @@ mkdir -p data/logs/reviews/$(date +%Y%m%d)/{claude,gemini,qwen,cursor,amp,droid,
 - [AGENTS.md](AGENTS.md) - タスク分類とエージェント設定
 - [CONTRIBUTING.md](CONTRIBUTING.md) - 貢献ガイドライン
 - [CHANGELOG.md](CHANGELOG.md) - 変更履歴
+- [docs/MIGRATION_V3_TO_V4.md](docs/MIGRATION_V3_TO_V4.md) - v3.x→v4.0マイグレーションガイド
+- [docs/REVIEW_ARCHITECTURE.md](docs/REVIEW_ARCHITECTURE.md) - レビューシステムアーキテクチャ
+- [docs/ALL_WORKFLOWS_COMPLETE_LIST.md](docs/ALL_WORKFLOWS_COMPLETE_LIST.md) - 全ワークフロー一覧
 
 ## ライセンス
 

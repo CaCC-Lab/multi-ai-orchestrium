@@ -1,8 +1,28 @@
 # プロジェクト全体のワークフロー完全リスト
 
 **作成日時**: 2025-11-19 07:55
+**更新日時**: 2025-11-30 (v4.0 3層アーキテクチャ対応)
 **確認対象**: プロジェクト全体のすべてのワークフロー
-**ステータス**: ✅ **完全リスト作成完了**
+**ステータス**: ✅ **完全リスト作成完了（v4.0対応済み）**
+
+---
+
+## 🆕 v4.0 3層アーキテクチャ パスマッピング
+
+| レガシーパス（v3.x） | 新パス（v4.0） |
+|---------------------|----------------|
+| `scripts/orchestrate/` | `engine/orchestration/` |
+| `scripts/orchestrate/lib/workflows-*.sh` | `engine/orchestration/workflows/*.sh` |
+| `scripts/tdd/` | `engine/tdd/` |
+| `scripts/*-review.sh` | `engine/review/ai-specific/*-review.sh` |
+| `scripts/review/` | `engine/review/runners/` |
+| `scripts/review-dispatcher.sh` | `engine/review/dispatcher.sh` |
+| `bin/*-wrapper.sh` | `cli/wrappers/*-wrapper.sh` |
+
+**フィーチャーフラグ**:
+```bash
+export ENABLE_NEW_ENGINE_LAYER=true  # 新エンジン層有効化
+```
 
 ---
 
@@ -28,7 +48,9 @@
 | 8 | 協調テスト | `multi-ai-collaborative-testing` | 7AI協調テストコード生成 | ~70分 |
 | 9 | Simple Fork-Join | `multi-ai-simple-fork-join` | 基本Fork-Joinパターン | 5-10分 |
 
-**実装ファイル**: `scripts/orchestrate/lib/workflows-core.sh`
+**実装ファイル**:
+- v4.0: `engine/orchestration/workflows/core.sh`
+- レガシー: `scripts/orchestrate/lib/workflows-core.sh`
 
 ---
 
@@ -39,7 +61,9 @@
 | 10 | 実装前ディスカッション | `multi-ai-discuss-before` | 実装前の多角的議論 | ~10分 |
 | 11 | 実装後レビュー | `multi-ai-review-after` | 実装後の包括的レビュー | ~10分 |
 
-**実装ファイル**: `scripts/orchestrate/lib/workflows-discussion.sh`
+**実装ファイル**:
+- v4.0: `engine/orchestration/workflows/discussion.sh`
+- レガシー: `scripts/orchestrate/lib/workflows-discussion.sh`
 
 ---
 
@@ -49,7 +73,9 @@
 |---|--------------|--------|------|---------|
 | 12 | CoA分析 | `multi-ai-coa-analyze` | 長文ドキュメント・複雑トピックの分割統治解析 | 10-15分 |
 
-**実装ファイル**: `scripts/orchestrate/lib/workflows-coa.sh`
+**実装ファイル**:
+- v4.0: `engine/orchestration/workflows/coa.sh`
+- レガシー: `scripts/orchestrate/lib/workflows-coa.sh`
 
 ---
 
@@ -63,9 +89,11 @@
 | 16 | Full Review | `multi-ai-full-review` | 包括的コードレビュー | 15-20分 |
 | 17 | Dual Review | `multi-ai-dual-review` | Codex + CodeRabbit統合レビュー | ~15分 |
 
-**実装ファイル**: 
-- `scripts/orchestrate/lib/workflows-review-quad.sh` (Quad Review)
-- `scripts/orchestrate/lib/workflows-review.sh` (その他4関数)
+**実装ファイル**:
+- v4.0: `engine/orchestration/workflows/review-quad.sh` (Quad Review)
+- v4.0: `engine/orchestration/workflows/review.sh` (その他4関数)
+- レガシー: `scripts/orchestrate/lib/workflows-review-quad.sh`
+- レガシー: `scripts/orchestrate/lib/workflows-review.sh`
 
 ---
 
@@ -83,9 +111,11 @@
 | 25 | ペアプログラミング（ドライバー） | `pair-multi-ai-driver` | Qwen + Droidペア開発 | 5-10分 |
 | 26 | ペアプログラミング（ナビゲーター） | `pair-multi-ai-navigator` | Gemini + Ampペア開発 | 5-10分 |
 
-**実装ファイル**: 
-- `scripts/tdd/tdd-multi-ai.sh` (基本TDD関数)
-- `scripts/tdd/tdd-multi-ai-phases.sh` (6フェーズTDD)
+**実装ファイル**:
+- v4.0: `engine/tdd/tdd-orchestrator.sh` (基本TDD関数)
+- v4.0: `engine/tdd/tdd-phases.sh` (6フェーズTDD)
+- レガシー: `scripts/tdd/tdd-multi-ai.sh`
+- レガシー: `scripts/tdd/tdd-multi-ai-phases.sh`
 
 **TDDプロファイル**:
 - `classic_cycle`: 伝統的な3フェーズTDD
@@ -182,18 +212,18 @@
 
 ### レビューシステムワークフロー
 
-| 機能 | スクリプト | 説明 |
-|------|-----------|------|
-| Claude Review | `scripts/claude-review.sh` | Claude包括的レビュー |
-| Claude Security Review | `scripts/claude-security-review.sh` | Claudeセキュリティレビュー |
-| Codex Review | `scripts/codex-review.sh` | Codexコードレビュー |
-| Gemini Review | `scripts/gemini-review.sh` | Geminiセキュリティレビュー |
-| Qwen Review | `scripts/qwen-review.sh` | Qwenコード品質レビュー |
-| Cursor Review | `scripts/cursor-review.sh` | Cursor IDE統合レビュー |
-| Amp Review | `scripts/amp-review.sh` | Ampプロジェクト管理レビュー |
-| Droid Review | `scripts/droid-review.sh` | Droidエンタープライズレビュー |
-| Multi-AI Review | `scripts/multi-ai-review.sh` | 統一インターフェースレビュー |
-| Review Dispatcher | `scripts/review-dispatcher.sh` | 自動ルーティング |
+| 機能 | v4.0パス | レガシーパス | 説明 |
+|------|----------|-------------|------|
+| Claude Review | `engine/review/ai-specific/claude-review.sh` | `scripts/claude-review.sh` | Claude包括的レビュー |
+| Claude Security | `engine/review/ai-specific/claude-security-review.sh` | `scripts/claude-security-review.sh` | Claudeセキュリティレビュー |
+| Codex Review | `engine/review/ai-specific/codex-review.sh` | `scripts/codex-review.sh` | Codexコードレビュー |
+| Gemini Review | `engine/review/ai-specific/gemini-review.sh` | `scripts/gemini-review.sh` | Geminiセキュリティレビュー |
+| Qwen Review | `engine/review/ai-specific/qwen-review.sh` | `scripts/qwen-review.sh` | Qwenコード品質レビュー |
+| Cursor Review | `engine/review/ai-specific/cursor-review.sh` | `scripts/cursor-review.sh` | Cursor IDE統合レビュー |
+| Amp Review | `engine/review/ai-specific/amp-review.sh` | `scripts/amp-review.sh` | Ampプロジェクト管理レビュー |
+| Droid Review | `engine/review/ai-specific/droid-review.sh` | `scripts/droid-review.sh` | Droidエンタープライズレビュー |
+| Multi-AI Review | `engine/review/runners/multi-ai-review.sh` | `scripts/multi-ai-review.sh` | 統一インターフェース |
+| Review Dispatcher | `engine/review/dispatcher.sh` | `scripts/review-dispatcher.sh` | 自動ルーティング |
 
 ---
 
