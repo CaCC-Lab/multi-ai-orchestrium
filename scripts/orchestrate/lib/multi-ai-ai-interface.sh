@@ -1170,9 +1170,10 @@ call_ai_with_context_internal() {
     # FIXED: Validate timeout argument to prevent "invalid time interval" errors
     timeout_seconds=$(validate_timeout "$timeout_seconds" "$ai_name" 300)
 
-    # Handle caching
+    # Handle caching - first call checks for cache hit (suppress stderr to avoid polluting output)
+    # Second call (on miss) captures the cache key for later saving
     local cache_key
-    if handle_cache "$ai_name" "$context" "$output_file"; then
+    if handle_cache "$ai_name" "$context" "$output_file" 2>/dev/null; then
         return 0
     else
         cache_key=$(handle_cache "$ai_name" "$context" "$output_file" 2>&1)
@@ -1201,9 +1202,10 @@ call_ai_with_context_original() {
     # FIXED: Validate timeout argument to prevent "invalid time interval" errors
     timeout_seconds=$(validate_timeout "$timeout_seconds" "$ai_name" 300)
 
-    # Handle caching
+    # Handle caching - first call checks for cache hit (suppress stderr to avoid polluting output)
+    # Second call (on miss) captures the cache key for later saving
     local cache_key
-    if handle_cache "$ai_name" "$context" "$output_file"; then
+    if handle_cache "$ai_name" "$context" "$output_file" 2>/dev/null; then
         return 0
     else
         cache_key=$(handle_cache "$ai_name" "$context" "$output_file" 2>&1)
