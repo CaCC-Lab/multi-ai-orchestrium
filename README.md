@@ -1,266 +1,235 @@
 # Multi-AI Orchestrium
 
-**複数のAIを協調させる次世代開発フレームワーク**
+**7つのAI CLIツールを協調させる次世代開発フレームワーク**
 
-ChatDevとChain-of-Agentsを統合し、Claude、Gemini、Amp、Qwen、Droid、Codex、Cursorの7つのAIツールを並列・順次実行で協調させ、高速かつ高品質な開発を実現します。
+Claude、Gemini、Amp、Qwen、Droid、Codex、Cursorの7つのAIを並列・順次実行で協調させ、高速かつ高品質な開発を実現します。ChatDevのロールベース協調とChain-of-Agentsの分割統治戦略を統合。
 
 [![Status](https://img.shields.io/badge/Status-Production%20Ready-brightgreen)]()
-[![Version](https://img.shields.io/badge/Version-v3.1-blue)]()
+[![Version](https://img.shields.io/badge/Version-v3.2-blue)]()
 [![License](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Tests](https://img.shields.io/badge/Tests-47%2B%20passing-success)]()
-[![Worktree](https://img.shields.io/badge/Worktree-Integrated-blueviolet)]()
-[![Lite Mode](https://img.shields.io/badge/Lite%20Mode-1--7%20AIs-orange)]()
-[![CI](https://img.shields.io/badge/CI-GitHub%20Actions-2088FF?logo=github-actions&logoColor=white)](.github/workflows/worktree-test.yml)
+[![Tests](https://img.shields.io/badge/Tests-48%2B%20passing-success)]()
 
-## 🌟 主な特徴
+## 主な特徴
 
-- **🆕 Lite Mode**: 1-3 AIでも動作！全7AI不要で段階的に導入可能
-- **YAML駆動設計**: スクリプト変更なしで役割分担を変更可能
-- **2つの協調パターン**: ChatDev（役割ベース）+ Chain-of-Agents（分割統治）
-- **Git Worktrees統合**: ファイル競合なしの完全並列実行、クリーンアップ成功率100%
-- **13個のレビューシステム**: 5AI個別 + 3コア + Claude専用2 + その他2 + 統一IF + 自動ルーティング
-- **Primary/Fallback機構**: 高可用性98%以上
-- **VibeLogger統合**: AI最適化された構造化ログ
-- **フォールトトレランス**: 一部AIが失敗しても処理継続
+- **YAML駆動設計**: コード変更なしでAI役割分担・タイムアウトを変更可能
+- **Cursorマルチモデルフォールバック**: AI失敗時にCursorが適切なモデルで代替（Gemini→gemini-3-pro等）
+- **Git Worktrees統合**: ファイル競合なしの完全並列実行
+- **13個のレビューシステム**: 5AI個別 + 3コア + Claude専用2 + Codex/CodeRabbit + 統一IF + 自動ルーティング
+- **Lite Mode**: 1-3 AIでも動作、段階的導入可能
+- **フォールトトレランス**: Primary/Fallback機構で高可用性98%以上
 
-## 🚀 クイックスタート
+## アーキテクチャ
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│                    Strategic Layer                          │
+│        Claude (CTO) + Gemini (CIO) + Amp (PM)               │
+├─────────────────────────────────────────────────────────────┤
+│                  Implementation Layer                        │
+│     Qwen (高速プロトタイプ) + Droid (エンタープライズ品質)      │
+├─────────────────────────────────────────────────────────────┤
+│                   Integration Layer                          │
+│           Codex (レビュー) + Cursor (統合)                    │
+└─────────────────────────────────────────────────────────────┘
+```
+
+**二大巨頭**: Claude CLI（最高品質の戦略分析）+ Cursor CLI（マルチモデル対応の柔軟性）
+
+## クイックスタート
 
 ### 事前準備
 
-以下のAI CLIツールをインストールしてください：
+以下のAI CLIツールをインストール：
 
-- [Claude Code](https://docs.claude.com/ja/docs/claude-code/overview)
-- [Gemini CLI](https://github.com/google-gemini/gemini-cli)
-- [Qwen Code](https://github.com/QwenLM/qwen-code)
-- [Codex CLI](https://developers.openai.com/codex/cli/)
-- [Cursor CLI](https://cursor.com/ja/docs/cli/overview)
-- [CodeRabbit CLI](https://www.coderabbit.ai/ja/cli)
-- [Amp](https://ampcode.com/manual)
-- [Droid CLI](https://docs.factory.ai/cli/getting-started/quickstart)
+| AI | 役割 | インストール |
+|----|------|-------------|
+| Claude | 戦略・アーキテクチャ | [Claude Code](https://claude.ai/code) |
+| Gemini | Web検索・セキュリティ | [Gemini CLI](https://github.com/google-gemini/gemini-cli) |
+| Cursor | IDE統合・マルチモデル | [Cursor CLI](https://cursor.com/) |
+| Qwen | 高速プロトタイプ | [Qwen Code](https://github.com/QwenLM/qwen-code) |
+| Droid | エンタープライズ品質 | [Factory Droid](https://docs.factory.ai/) |
+| Codex | コードレビュー | [Codex CLI](https://openai.com/codex) |
+| Amp | プロジェクト管理 | [Amp](https://ampcode.com/) |
 
 ### インストール
 
 ```bash
-# 1) リポジトリをクローン
+# リポジトリをクローン
 git clone https://github.com/CaCC-Lab/multi-ai-orchestrium
 cd multi-ai-orchestrium
 
-# 2) 実行権限を一括付与
-./setup-permissions.sh
+# 実行権限を付与
+bash scripts/setup-permissions.sh
 
-# 3) Python依存関係をインストール（オプション）
-pip install -r requirements.txt
-
-# 4) AIツールの可用性確認
-./check-multi-ai-tools.sh
+# AIツールの可用性確認
+bash scripts/check-multi-ai-tools.sh
 ```
 
-## 🔹 Lite Mode（1-3 AIで始める）
+## 基本的な使い方
 
-**全7AI不要！** 1つのAIからでも始められます。
+### オーケストレーション
 
 ```bash
-# AI可用性チェック
-./scripts/lite-mode/lite-mode-checker.sh
+source scripts/orchestrate/orchestrate-multi-ai.sh
 
-# セットアップウィザード（インタラクティブ）
-./scripts/lite-mode/setup-wizard.sh
+# 高速プロトタイプ（2-4分）
+multi-ai-speed-prototype "シンプルなAPIエンドポイント"
 
-# Lite Modeでタスク実行
-source scripts/lite-mode/lite-mode-orchestrator.sh
-lite_orchestrate "implement user authentication"
+# フル開発ワークフロー（5-8分）
+multi-ai-full-orchestrate "ユーザー認証機能"
+
+# エンタープライズ品質（15-20分）
+multi-ai-enterprise-quality "本番環境向け決済システム"
+
+# 実装前ディスカッション
+multi-ai-discuss-before "マイクロサービス移行計画"
+
+# 実装後レビュー
+multi-ai-review-after "プルリクエスト #123"
 ```
-
-### モード一覧
-
-| モード | AI数 | 機能 |
-|--------|------|------|
-| 🔹 Single | 1 | 基本操作、シンプルなタスク |
-| 🔸 Basic | 2-3 | コアワークフロー、フォールバック |
-| 🔶 Standard | 4-5 | 並列実行、TDDワークフロー |
-| ✅ Full | 6-7 | 全機能、7AI合意形成 |
-
-詳細: [docs/LITE_MODE_GUIDE.md](docs/LITE_MODE_GUIDE.md)
-
-## 📋 基本的な使用方法
 
 ### レビューシステム
 
-#### 1. 自動ルーティング（推奨）
-
-Git diff解析により最適なレビューを自動選択：
-
 ```bash
+# 自動ルーティング（Git diff解析で最適なレビューを選択）
 bash scripts/review-dispatcher.sh
-```
 
-#### 2. 統一インターフェース
+# 統一インターフェース
+bash scripts/multi-ai-review.sh --type security   # セキュリティレビュー
+bash scripts/multi-ai-review.sh --type quality    # 品質レビュー
+bash scripts/multi-ai-review.sh --type all        # 全レビュー統合
 
-```bash
-# セキュリティレビュー
-bash scripts/multi-ai-review.sh --type security
-
-# 品質レビュー（高速モード: 300秒）
-bash scripts/multi-ai-review.sh --profile fast
-
-# 全レビュー統合
-bash scripts/multi-ai-review.sh --type all
-```
-
-#### 3. AI個別レビュー
-
-```bash
-# Geminiによるセキュリティレビュー
-bash scripts/gemini-review.sh --commit abc123
-
-# Qwenによる品質レビュー
-bash scripts/qwen-review.sh --commit abc123
-
-# Droidによるエンタープライズレビュー
-bash scripts/droid-review.sh --commit abc123
-```
-
-### オーケストレーションワークフロー
-
-```bash
-# スクリプトをソース
-source scripts/orchestrate/orchestrate-multi-ai.sh
-
-# フル開発ワークフロー（5-8分）
-multi-ai-full-orchestrate "新機能開発"
-
-# ChatDev開発ワークフロー
-multi-ai-chatdev-develop "Eコマースサイト"
-
-# 実装前ディスカッション
-multi-ai-discuss-before "実装計画"
-
-# 実装後レビュー
-multi-ai-review-after "コード"
-
-# Quad Review（最も包括的、約30分）
-multi-ai-quad-review "徹底レビュー"
+# AI個別レビュー
+bash scripts/gemini-review.sh --commit abc123     # Gemini
+bash scripts/qwen-review.sh --commit abc123       # Qwen
+bash scripts/claude-review.sh --commit abc123     # Claude
 ```
 
 ### TDDワークフロー
 
 ```bash
-# TDDスクリプトをソース
 source scripts/tdd/tdd-multi-ai.sh
 
-# プロファイル選択
 export TDD_PROFILE=balanced  # classic_cycle, speed_first, quality_first
 
-# TDDサイクル実行
 tdd-multi-ai-cycle "新機能"
 ```
 
-### Git Worktrees統合（完全並列実行）
+## Lite Mode（1-3 AIで始める）
 
-7AIが独立したGit Worktreeで並列実行。ファイル競合なしで開発できます。
+全7AI不要。1つのAIからでも始められます。
 
 ```bash
-# Worktree統合モードを有効化
+# AI可用性チェック
+bash scripts/lite-mode/lite-mode-checker.sh
+
+# セットアップウィザード
+bash scripts/lite-mode/setup-wizard.sh
+
+# Lite Modeで実行
+source scripts/lite-mode/lite-mode-orchestrator.sh
+lite_orchestrate "implement user authentication"
+```
+
+## Git Worktrees統合
+
+7AIが独立したワークツリーで並列実行。ファイル競合なし。
+
+```bash
 export ENABLE_WORKTREES=true
 
-# ワークフロー実行
 source scripts/orchestrate/orchestrate-multi-ai.sh
 multi-ai-speed-prototype "機能の説明"
-
-# 全ワークフロー統合テスト
-bash scripts/test-all-worktree-workflows.sh
 ```
 
-**利点:**
-- ✅ ファイル競合なしの完全並列実行
-- ✅ 異常終了時の自動クリーンアップ（trap管理）
-- ✅ クリーンアップ成功率100%
-
-詳細: [WORKTREE_TEST_PROCEDURE.md](WORKTREE_TEST_PROCEDURE.md)
-
-## 📚 レビューシステム概要
-
-Multi-AI Orchestriumは、13個のレビュースクリプトで構成される包括的レビューシステムを提供します。
-
-### レビュー階層
+## プロジェクト構造
 
 ```
-自動ルーティング (review-dispatcher.sh)
-    ↓
-統一インターフェース (multi-ai-review.sh)
-    ↓
-┌────────────┬──────────────┬─────────────┐
-│セキュリティ│   品質       │エンタープライズ│
-│ (Gemini)   │  (Claude)    │  (Droid)     │
-└────────────┴──────────────┴─────────────┘
-    ↓
-AI特性別アダプター (Template Method Pattern)
-    ↓
-5AI個別レビュー + Claude専用レビュー
+multi-ai-orchestrium/
+├── bin/                    # AIラッパースクリプト
+│   ├── claude-wrapper.sh
+│   ├── gemini-wrapper.sh
+│   ├── cursor-wrapper.sh   # CURSOR_DEFAULT_MODEL対応
+│   └── ...
+├── config/
+│   ├── multi-ai-profiles.yaml    # AI役割・タイムアウト設定
+│   ├── review-profiles.yaml      # レビュープロファイル
+│   └── lite-mode-profiles.yaml   # Lite Mode設定
+├── scripts/
+│   ├── orchestrate/        # オーケストレーションライブラリ
+│   ├── review/             # 3コアレビュー（Security/Quality/Enterprise）
+│   ├── tdd/                # TDDワークフロー
+│   ├── lite-mode/          # Lite Modeスクリプト
+│   ├── *-review.sh         # 5AI個別レビュー
+│   └── multi-ai-review.sh  # 統一インターフェース
+├── tests/
+│   ├── unit/               # BATSユニットテスト（22ファイル）
+│   └── integration/        # 統合テスト（26ファイル）
+├── docs/                   # ドキュメント
+├── examples/               # サンプルコード
+└── .archived/              # 過去の作業ファイル（履歴保存）
 ```
 
-### レビュータイプ
+## フォールバック機構
 
-| タイプ | AI | 専門領域 | タイムアウト |
-|--------|-----|---------|------------|
-| Security | Gemini | OWASP Top 10、CVE検索 | 1200秒 |
-| Quality | Claude | コード品質、リファクタリング | 1200秒 |
-| Enterprise | Droid | エンタープライズ基準、コンプライアンス | 1200秒 |
+AI失敗時の自動フォールバック：
 
-### レビュープロファイル
+1. **標準フォールバック**: 設定されたフォールバックAIを試行
+2. **Cursorモデルフォールバック**: 最終手段としてCursorが適切なモデルで代替
 
-| プロファイル | 特徴 | タイムアウト |
-|-------------|------|------------|
-| `fast` | P0-P1のみ、並列実行（Quality: 120秒 + Security: 300秒） | 最大300秒 |
-| `balanced` | 全レビュー統合 | 900秒 |
-| `security-focused` | セキュリティ特化 | 600秒 |
-| `quality-focused` | 品質・テスト特化 | 300秒 |
-| `enterprise-focused` | エンタープライズ基準 | 900秒 |
+| 失敗AI | Cursorモデル |
+|--------|-------------|
+| Gemini | gemini-3-pro |
+| Qwen | composer-1 |
+| Amp | opus-4.5 |
+| Droid | gpt-5.1-codex |
+| Codex | gpt-5.1-codex-high |
 
-## 🔧 トラブルシューティング
+## 設定
 
-### 権限エラー
+### YAML駆動設定（config/multi-ai-profiles.yaml）
+
+```yaml
+profiles:
+  speed-first-7ai:
+    workflows:
+      multi-ai-speed-prototype:
+        phases:
+          - name: "Strategic Layer"
+            parallel:
+              - {ai: claude, role: architecture-design, timeout: 300}
+              - {ai: gemini, role: requirements-research, timeout: 300}
+              - {ai: amp, role: project-management, timeout: 300}
+          - name: "Implementation Layer"
+            parallel:
+              - {ai: qwen, role: fast-prototype, timeout: 300}
+              - {ai: droid, role: enterprise-implementation, timeout: 900}
+```
+
+## トラブルシューティング
 
 ```bash
-# 実行権限の一括付与
-./setup-permissions.sh
-```
+# 権限エラー
+bash scripts/setup-permissions.sh
 
-### タイムアウトエラー
-
-```bash
-# タイムアウト値を延長
+# タイムアウト延長
 bash scripts/multi-ai-review.sh --timeout 1200
+
+# ログディレクトリ作成
+mkdir -p logs/{gemini,qwen,cursor,amp,droid,claude,codex}-reviews
 ```
 
-### 出力ファイルが生成されない
+## ドキュメント
 
-```bash
-# ディレクトリを作成
-mkdir -p logs/{gemini,qwen,cursor,amp,droid,claude,codex,coderabbit}-reviews
-chmod 755 logs/*-reviews
-```
+- [CLAUDE.md](CLAUDE.md) - Claude Code向け詳細ガイド
+- [AGENTS.md](AGENTS.md) - タスク分類とエージェント設定
+- [CONTRIBUTING.md](CONTRIBUTING.md) - 貢献ガイドライン
+- [CHANGELOG.md](CHANGELOG.md) - 変更履歴
 
-### jq not found
-
-```bash
-# Linux
-sudo apt-get install jq
-
-# macOS
-brew install jq
-```
-
-## 📄 ライセンス
+## ライセンス
 
 MIT License - 詳細は [LICENSE](LICENSE) を参照
 
-Copyright (c) 2025 Multi-AI Orchestrium Contributors
-
-💖 **Support development:** [Become a sponsor](https://github.com/sponsors/CaCC-Lab)
-
 ---
 
-**Version**: v3.1
-**Status**: ✅ Production Ready
-**Last Updated**: 2025-11-27
+**Version**: v3.2 | **Status**: Production Ready | **Last Updated**: 2025-11-30
