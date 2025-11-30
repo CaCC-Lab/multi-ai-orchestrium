@@ -93,6 +93,95 @@ load_fallback_map_from_config() {
 # Load fallback mappings from configuration
 load_fallback_map_from_config
 
+# ============================================================================
+# Cursor Model Fallback Mapping (2025-11-30)
+# Uses Cursor-agent's multi-model capability as universal fallback
+# ============================================================================
+
+# Global associative array for Cursor model fallback mapping
+declare -gA CURSOR_MODEL_FALLBACK_MAP
+
+# Load Cursor model fallback mapping from YAML config
+load_cursor_model_fallback_from_config() {
+    local config_file="${PROJECT_ROOT:-.}/config/multi-ai-profiles.yaml"
+
+    if [[ -f "$config_file" ]]; then
+        # Parse cursor_model_fallback section from YAML
+        local model_entries
+        model_entries=$(sed -n '/^cursor_model_fallback:/,/^[^[:space:]]/p' "$config_file" | \
+                       grep -E "^[[:space:]]*[a-z]+:" | \
+                       grep -v "cursor_model_fallback:" | \
+                       sed 's/^[[:space:]]*\([^:]*\):[[:space:]]*"\([^"]*\)".*/\1 \2/')
+
+        # Populate the global map
+        while IFS= read -r line; do
+            if [[ -n "$line" && "$line" != *"#"* ]]; then
+                local ai_name cursor_model
+                read -r ai_name cursor_model <<< "$line"
+                if [[ -n "$ai_name" && -n "$cursor_model" ]]; then
+                    CURSOR_MODEL_FALLBACK_MAP["$ai_name"]="$cursor_model"
+                fi
+            fi
+        done <<< "$model_entries"
+
+        if [[ ${#CURSOR_MODEL_FALLBACK_MAP[@]} -gt 0 ]]; then
+            log_info "Loaded Cursor model fallback mappings: ${!CURSOR_MODEL_FALLBACK_MAP[*]}"
+        fi
+    fi
+}
+
+# Get Cursor model for a given AI (for model-based fallback)
+# Returns: cursor model name or empty string if not configured
+get_cursor_model_for_ai() {
+    local ai_name="$1"
+    echo "${CURSOR_MODEL_FALLBACK_MAP[$ai_name]:-}"
+}
+
+# Execute task using Cursor with specified model as fallback
+# This is the "last resort" fallback when all native AI CLIs fail
+execute_cursor_model_fallback() {
+    local original_ai="$1"
+    local prompt="$2"
+    local timeout="$3"
+    local output_file="$4"
+
+    local cursor_model
+    cursor_model=$(get_cursor_model_for_ai "$original_ai")
+
+    if [[ -z "$cursor_model" ]]; then
+        log_debug "[$original_ai] No Cursor model fallback configured"
+        return 1
+    fi
+
+    log_info "[$original_ai] Attempting Cursor model fallback: cursor-agent --model $cursor_model"
+
+    # Set the model via environment variable and call cursor
+    local old_model="${CURSOR_DEFAULT_MODEL:-}"
+    export CURSOR_DEFAULT_MODEL="$cursor_model"
+
+    # Call cursor directly (avoid recursive fallback)
+    call_ai "cursor" "$prompt" "$timeout" "$output_file"
+    local exit_code=$?
+
+    # Restore original model setting
+    if [[ -n "$old_model" ]]; then
+        export CURSOR_DEFAULT_MODEL="$old_model"
+    else
+        unset CURSOR_DEFAULT_MODEL
+    fi
+
+    if [[ $exit_code -eq 0 ]]; then
+        log_info "[$original_ai] Cursor model fallback succeeded (model: $cursor_model)"
+    else
+        log_warning "[$original_ai] Cursor model fallback failed (model: $cursor_model, exit_code: $exit_code)"
+    fi
+
+    return $exit_code
+}
+
+# Load Cursor model fallback mappings on init
+load_cursor_model_fallback_from_config
+
 # Get all fallback AIs for a given primary AI as a space-separated list
 # Returns empty string if no fallback defined
 get_fallback_ais() {
@@ -836,7 +925,21 @@ call_ai_with_fallback() {
     fi
 
     log_warning "[$primary_ai] failed, falling back to [$fallback_ai]"
-    call_ai "$fallback_ai" "$prompt" "$timeout" "$output_file"
+    if call_ai "$fallback_ai" "$prompt" "$timeout" "$output_file"; then
+        return 0
+    fi
+
+    # If standard fallback failed and we're not already trying cursor or claude,
+    # try Cursor model fallback as last resort
+    if [[ "$primary_ai" != "cursor" ]] && [[ "$primary_ai" != "claude" ]] && \
+       [[ "$fallback_ai" != "cursor" ]]; then
+        log_info "[$primary_ai] Standard fallback to [$fallback_ai] failed, attempting Cursor model fallback..."
+        if execute_cursor_model_fallback "$primary_ai" "$prompt" "$timeout" "$output_file"; then
+            return 0
+        fi
+    fi
+
+    return 1
 }
 
 # ============================================================================

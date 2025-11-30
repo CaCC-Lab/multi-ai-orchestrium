@@ -5,6 +5,35 @@
 version: "3.0"
 default_profile: "balanced-multi-ai"
 
+# AI Fallback Configuration (Phase 5: 2025-11-27, Updated: 2025-11-29)
+# Primary AI -> Fallback AI chain mappings for automatic failover
+# Phase 1 Rate Limit Optimization: Expanded to 3-stage fallback (7AI Consensus)
+ai_fallbacks:
+  codex: "claude gemini qwen"      # Codex -> Claude -> Gemini -> Qwen
+  qwen: "droid cursor claude"      # Qwen -> Droid -> Cursor -> Claude
+  droid: "qwen claude gemini"      # Droid -> Qwen -> Claude -> Gemini
+  cursor: "claude gemini qwen"     # Cursor -> Claude -> Gemini -> Qwen
+  gemini: "claude qwen droid"      # Gemini -> Claude -> Qwen -> Droid
+  amp: "gemini claude qwen"        # Amp -> Gemini -> Claude -> Qwen
+  claude: "gemini qwen droid"      # Claude -> Gemini -> Qwen -> Droid
+
+ai_settings:
+  default_timeout: 300
+  enable_caching: true
+  enable_fallback: true
+  max_retries: 3
+
+# Cursor-agent Model Fallback Mapping (2025-11-30)
+# When primary AI is unavailable, use cursor-agent with equivalent model
+# This leverages Cursor's multi-model capability as a universal fallback
+cursor_model_fallback:
+  gemini: "gemini-3-pro"        # Gemini → cursor-agent --model gemini-3-pro
+  qwen: "composer-1"            # Qwen → cursor-agent --model composer-1
+  amp: "opus-4.5"               # Amp → cursor-agent --model opus-4.5
+  droid: "gpt-5.1-codex"        # Droid → cursor-agent --model gpt-5.1-codex
+  codex: "gpt-5.1-codex-high"   # Codex → cursor-agent --model gpt-5.1-codex-high
+  # Note: Claude uses native claude CLI (no cursor fallback needed)
+
 # P0.3.2.2: Parallel Execution Resource Limiting
 # Phase 3 Implementation (2025-11-08完了):
 #   - Bash Background Jobs方式採用（GNU Parallelから移行）
@@ -40,29 +69,37 @@ execution:
     - Qwen: 300s (高速プロトタイピング)
     - Droid: 900s (エンタープライズ実装、包括的分析)
     - Codex: 300s (コードレビュー、最適化)
-    - Cursor: 300-600s (IDE統合、テスト)
+    - Cursor: 300-600s (戦略的コード分析、マルチモデル活用)
 
     詳細: docs/asyncthink/PHASE3_PERFORMANCE_REPORT.md
 
 # AI Capabilities Reference
+# 二大巨頭: Claude CLI + Cursor-agent CLI（プロジェクトの中核）
+# - Claude CLI: Anthropicモデル専用、最高品質
+# - Cursor-agent CLI: マルチモデル対応（Claude/Gemini/GPT-5.1/Grok切替可能）
 ai_capabilities:
   claude:
-    role: "CTO - 最高技術責任者"
+    role: "CTO - 最高技術責任者（二大巨頭）"
+    type: "CLI Agent"
     strengths: ["戦略設計", "アーキテクチャ", "品質保証", "オーケストレーション"]
     performance: "HumanEval未公開、長文理解最強"
+    model: "Claude 4.5 Opus/Sonnet (Anthropic専用)"
 
   gemini:
     role: "CIO - 情報収集責任者"
+    type: "CLI Agent"
     strengths: ["Web検索", "セキュリティ分析", "最新技術調査", "トレンド把握"]
     performance: "200万トークンコンテキスト"
 
   amp:
     role: "PM - プロジェクトマネージャー"
+    type: "CLI Agent"
     strengths: ["スレッド管理", "長期プロジェクト", "MCP統合", "VibeLogger連携"]
     performance: "--stream-json対応"
 
   qwen:
     role: "高速プロトタイパー"
+    type: "CLI Agent"
     official_name: "Qwen Code"
     version: "0.0.14"
     strengths: ["高速コード生成(37秒)", "日本語対応", "ローカル実行", "プライバシー"]
@@ -73,6 +110,7 @@ ai_capabilities:
 
   droid:
     role: "エンタープライズエンジニア"
+    type: "CLI Agent"
     strengths: ["本番品質", "自動検証", "エンタープライズ設計", "保守性"]
     performance: "自動compileall、型ヒント完備"
     benchmark:
@@ -81,13 +119,41 @@ ai_capabilities:
 
   codex:
     role: "コードレビュアー・最適化担当"
+    type: "CLI Agent"
     strengths: ["比較評価", "最適化", "デバッグ", "パフォーマンス"]
     performance: "問題解決、エラー削減-80%"
 
   cursor:
-    role: "IDE統合スペシャリスト"
-    strengths: ["IDE連携", "リアルタイム補完", "テスト実行", "DX向上"]
-    performance: "開発者体験最適化"
+    role: "戦略的コード分析・アーキテクチャ（二大巨頭）"
+    type: "CLI Agent（マルチモデル対応）"
+    strengths: ["戦略的コード分析", "マルチモデル柔軟性", "アーキテクチャ設計", "クロスプロバイダー統合"]
+    performance: "全主要AIプロバイダーを1つのCLIで統合"
+    # Cursor-agent対応モデル（2025.11.28時点）
+    supported_models:
+      - name: "Claude 4.5 Opus"
+        provider: "Anthropic"
+        context: "200k"
+        max_mode: "1M"
+      - name: "Claude 4.5 Sonnet"
+        provider: "Anthropic"
+        context: "200k"
+        max_mode: "1M"
+      - name: "Gemini 3 Pro"
+        provider: "Google"
+        context: "200k"
+        max_mode: "1M"
+      - name: "GPT-5.1"
+        provider: "OpenAI"
+        context: "272k"
+      - name: "GPT-5.1 Codex"
+        provider: "OpenAI"
+        context: "272k"
+      - name: "Grok Code"
+        provider: "xAI"
+        context: "256k"
+      - name: "Composer 1"
+        provider: "Cursor"
+        context: "200k"
 
 profiles:
   # ==================================================
@@ -469,11 +535,15 @@ profiles:
                 ai: droid
                 role: enterprise-requirements
                 timeout: 900  # 議論タスクも900秒に統一（600秒成功実績あり、余裕を持たせる）
+              - name: "Cursor - Strategic Code Analysis & Architecture"
+                ai: cursor
+                role: strategic-code-architecture-analysis
+                timeout: 600  # 10分 - Cursorは二大巨頭の一角として必須参加（CLI Agent）
 
           - name: "Discussion Synthesis"
             ai: claude
             role: discussion-synthesis
-            input_from: ["gemini", "amp", "codex", "qwen", "droid"]
+            input_from: ["gemini", "amp", "codex", "qwen", "droid", "cursor"]
             timeout: 600  # 10分 - 徹底合意形成のため延長
 
       # Multi-AI Post-Implementation Review

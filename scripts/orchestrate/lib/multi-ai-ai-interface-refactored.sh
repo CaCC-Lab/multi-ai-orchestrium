@@ -89,6 +89,96 @@ load_fallback_map_from_config() {
 # Load fallback mappings from configuration
 load_fallback_map_from_config
 
+# ============================================================================
+# Cursor Model Fallback Mapping (2025-11-30)
+# Uses Cursor-agent's multi-model capability as universal fallback
+# ============================================================================
+
+# Global associative array for Cursor model fallback mapping
+declare -A CURSOR_MODEL_FALLBACK_MAP_GLOBAL
+
+# Load Cursor model fallback mapping from YAML config
+load_cursor_model_fallback_from_config() {
+    local config_file="${PROJECT_ROOT:-.}/config/multi-ai-profiles.yaml"
+
+    if [[ -f "$config_file" ]]; then
+        # Parse cursor_model_fallback section from YAML
+        local model_entries
+        model_entries=$(sed -n '/^cursor_model_fallback:/,/^[^[:space:]]/p' "$config_file" | \
+                       grep -E "^[[:space:]]*[a-z]+:" | \
+                       grep -v "cursor_model_fallback:" | \
+                       sed 's/^[[:space:]]*\([^:]*\):[[:space:]]*"\([^"]*\)".*/\1 \2/')
+
+        # Populate the global map
+        while IFS= read -r line; do
+            if [[ -n "$line" && "$line" != *"#"* ]]; then
+                local ai_name cursor_model
+                read -r ai_name cursor_model <<< "$line"
+                if [[ -n "$ai_name" && -n "$cursor_model" ]]; then
+                    CURSOR_MODEL_FALLBACK_MAP_GLOBAL["$ai_name"]="$cursor_model"
+                fi
+            fi
+        done <<< "$model_entries"
+
+        if [[ ${#CURSOR_MODEL_FALLBACK_MAP_GLOBAL[@]} -gt 0 ]]; then
+            log_info "Loaded Cursor model fallback mappings: ${!CURSOR_MODEL_FALLBACK_MAP_GLOBAL[*]}"
+        fi
+    fi
+}
+
+# Get Cursor model for a given AI (for model-based fallback)
+# Returns: cursor model name or empty string if not configured
+get_cursor_model_for_ai() {
+    local ai_name="$1"
+    echo "${CURSOR_MODEL_FALLBACK_MAP_GLOBAL[$ai_name]:-}"
+}
+
+# Execute task using Cursor with specified model as fallback
+# This is the "last resort" fallback when all native AI CLIs fail
+execute_cursor_model_fallback() {
+    local original_ai="$1"
+    local context="$2"
+    local timeout="$3"
+    local output_file="$4"
+
+    local cursor_model
+    cursor_model=$(get_cursor_model_for_ai "$original_ai")
+
+    if [[ -z "$cursor_model" ]]; then
+        log_debug "[$original_ai] No Cursor model fallback configured"
+        return 1
+    fi
+
+    log_info "[$original_ai] Attempting Cursor model fallback: cursor-agent --model $cursor_model"
+
+    # Set the model via environment variable and call cursor
+    local old_model="${CURSOR_DEFAULT_MODEL:-}"
+    export CURSOR_DEFAULT_MODEL="$cursor_model"
+
+    # Use call_ai_with_context_original to avoid recursive fallback
+    # Mark as cursor execution with special chain marker
+    call_ai_with_context_original "cursor" "$context" "$timeout" "$output_file"
+    local exit_code=$?
+
+    # Restore original model setting
+    if [[ -n "$old_model" ]]; then
+        export CURSOR_DEFAULT_MODEL="$old_model"
+    else
+        unset CURSOR_DEFAULT_MODEL
+    fi
+
+    if [[ $exit_code -eq 0 ]]; then
+        log_info "[$original_ai] Cursor model fallback succeeded (model: $cursor_model)"
+    else
+        log_warning "[$original_ai] Cursor model fallback failed (model: $cursor_model, exit_code: $exit_code)"
+    fi
+
+    return $exit_code
+}
+
+# Load Cursor model fallback mappings on init
+load_cursor_model_fallback_from_config
+
 # Get all fallback AIs for a given primary AI as a space-separated list
 # Returns empty string if no fallback defined
 get_fallback_ais() {
@@ -743,10 +833,24 @@ execute_fallback_chain() {
         fi
     done
 
+    # If all standard fallbacks failed, try Cursor model fallback as last resort
+    # This uses Cursor-agent's multi-model capability to emulate the failed AI
+    if [[ $exit_code -ne 0 ]] && [[ "$ai_name" != "cursor" ]] && [[ "$ai_name" != "claude" ]]; then
+        log_info "[$ai_name] All standard fallbacks failed, attempting Cursor model fallback..."
+
+        if execute_cursor_model_fallback "$ai_name" "$context" "$timeout" "$output_file"; then
+            exit_code=0
+            fallback_succeeded=true
+            log_info "[$ai_name] Cursor model fallback saved the day!"
+        else
+            log_warning "[$ai_name] Cursor model fallback also failed"
+        fi
+    fi
+
     if [[ $exit_code -ne 0 ]]; then
         log_error "All fallback options exhausted for [$ai_name] (chain: $fallback_chain), all fallback AIs failed. Original failure: exit_code=$primary_exit_code"
     elif [[ "$fallback_succeeded" == true ]]; then
-        log_info "Fallback mechanism successful: [$fallback_ai] completed work for [$ai_name] (original failure: $primary_exit_code, chain: $updated_fallback_chain)"
+        log_info "Fallback mechanism successful: completed work for [$ai_name] (original failure: $primary_exit_code)"
     fi
 
     return $exit_code
@@ -901,6 +1005,10 @@ export -f process_small_prompt
 export -f get_fallback_ai
 export -f get_fallback_ais
 export -f execute_fallback_chain
+export -f load_cursor_model_fallback_from_config
+export -f get_cursor_model_for_ai
+export -f execute_cursor_model_fallback
 
 # Export global variables needed in subshells
 export -n AI_FALLBACK_MAP_GLOBAL  # Note: Associative arrays can't be directly exported, so they need to be recreated in subshells
+export -n CURSOR_MODEL_FALLBACK_MAP_GLOBAL  # Cursor model fallback mapping (same limitation)
