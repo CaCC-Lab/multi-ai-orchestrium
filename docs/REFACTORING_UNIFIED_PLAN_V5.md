@@ -8,13 +8,13 @@
 - INTEGRATED_EXECUTION_PLAN.md（8週間、命名規則含む）
 - NAMING_CONSISTENCY_ANALYSIS_REPORT.md（命名規則分析）
 
-**ステータス**: 🚀 実行中 - Phase 0-2 完了、Phase 3 開始予定
+**ステータス**: 🚀 実行中 - Phase 0-3 完了、Phase 4 開始予定
 
 **進捗サマリー**:
 - ✅ Phase 0: 準備（完了 2025-11-30）
 - ✅ Phase 1: ログ統合（完了 2025-11-30）
 - ✅ Phase 2: CLI層移行（完了 2025-11-30）
-- ⏳ Phase 3: Engine層移行（未着手）
+- ✅ Phase 3: Engine層移行（完了 2025-11-30）
 - ⏳ Phase 4: QA・リリース（未着手）
 
 ---
@@ -674,23 +674,23 @@ fi
 - [x] バックアップタグ作成完了（v3.2-pre-refactor）
 - [x] 依存関係マップ作成完了（docs/DEPENDENCY_MAP.md - 697行）
 
-### Phase 1: ログ統合
-- [ ] 新ログ構造作成
-- [ ] 統一ロガー実装
-- [ ] レビュースクリプト更新
-- [ ] 検証ゲート通過
+### Phase 1: ログ統合 ✅ 完了 (2025-11-30)
+- [x] 新ログ構造作成（data/logs/reviews/{YYYYMMDD}/{ai}/）
+- [x] 統一ロガー実装（platform/logging/unified-logger.sh）
+- [x] レビュースクリプト更新（8スクリプト + review-common.sh）
+- [x] 検証ゲート通過（全構文チェック通過）
 
-### Phase 2: CLI層移行
-- [ ] ラッパー移行完了
-- [ ] 共通ライブラリ移行完了
-- [ ] 互換性シム作成完了
-- [ ] 検証ゲート通過
+### Phase 2: CLI層移行 ✅ 完了 (2025-11-30)
+- [x] ラッパー移行完了（cli/wrappers/ - 7ラッパー）
+- [x] 共通ライブラリ移行完了（cli/libs/, cli/utils/）
+- [x] 互換性シム作成完了（bin/*-wrapper.sh → deprecation警告付き転送）
+- [x] 検証ゲート通過（全構文チェック通過）
 
-### Phase 3: Engine層移行
-- [ ] Orchestration移行完了
-- [ ] Review移行完了
-- [ ] TDD移行完了
-- [ ] 検証ゲート通過
+### Phase 3: Engine層移行 ✅ 完了 (2025-11-30)
+- [x] Orchestration移行完了（engine/orchestration/ - 10ファイル）
+- [x] Review移行完了（engine/review/ - 22ファイル）
+- [x] TDD移行完了（engine/tdd/ - 2ファイル）
+- [x] 検証ゲート通過（全構文チェック通過、レガシー scripts/ 動作確認）
 
 ### Phase 4: QA・リリース
 - [ ] 全テスト ≥ 95%
