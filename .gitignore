@@ -195,7 +195,7 @@ backups/
 *.backup-*
 
 # Archived files (demo projects, old versions, etc.)
-.archived/
+# .archived/ - Now tracked for historical reference
 
 # Draft files
 draft/
