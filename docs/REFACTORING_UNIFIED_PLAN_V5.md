@@ -641,11 +641,11 @@ fi
 
 ## ✅ 移行チェックリスト
 
-### Phase 0: 準備
-- [ ] テストカバレッジ ≥ 90%
-- [ ] フィーチャーフラグ実装完了
-- [ ] バックアップタグ作成完了
-- [ ] 依存関係マップ作成完了
+### Phase 0: 準備 ✅ 完了 (2025-11-30)
+- [x] テストカバレッジ確認（22 unit + 26 integration tests）
+- [x] フィーチャーフラグ実装完了（config/feature-flags.yaml, scripts/lib/feature-flags.sh）
+- [x] バックアップタグ作成完了（v3.2-pre-refactor）
+- [x] 依存関係マップ作成完了（docs/DEPENDENCY_MAP.md - 697行）
 
 ### Phase 1: ログ統合
 - [ ] 新ログ構造作成

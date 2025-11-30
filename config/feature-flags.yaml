@@ -1,0 +1,61 @@
+# Multi-AI Orchestrium Feature Flags
+# Version: 1.0.0
+#
+# These flags control the gradual rollout of v4.0 refactoring changes.
+# Each flag can be overridden by environment variables.
+#
+# Environment variable override:
+#   ENABLE_NEW_LOG_STRUCTURE=true
+#   ENABLE_NEW_CLI_LAYER=true
+#   ENABLE_NEW_ENGINE_LAYER=true
+#
+# Usage in scripts:
+#   source "$PROJECT_ROOT/scripts/lib/feature-flags.sh"
+#   if is_feature_enabled "new_log_structure"; then
+#       # Use new log structure
+#   fi
+
+# Feature flag definitions
+flags:
+  # Phase 1: Log structure migration
+  new_log_structure:
+    enabled: false
+    description: "Use new data/logs/reviews/{date}/{ai}/ structure"
+    env_override: ENABLE_NEW_LOG_STRUCTURE
+    phase: 1
+
+  # Phase 2: CLI layer migration
+  new_cli_layer:
+    enabled: false
+    description: "Use cli/ instead of bin/ for wrappers"
+    env_override: ENABLE_NEW_CLI_LAYER
+    phase: 2
+
+  # Phase 3: Engine layer migration
+  new_engine_layer:
+    enabled: false
+    description: "Use engine/ instead of scripts/ for core logic"
+    env_override: ENABLE_NEW_ENGINE_LAYER
+    phase: 3
+
+  # Phase 5: Code deduplication (optional)
+  unified_review_engine:
+    enabled: false
+    description: "Use unified review-engine.sh instead of individual scripts"
+    env_override: ENABLE_UNIFIED_REVIEW_ENGINE
+    phase: 5
+
+  unified_ai_wrapper:
+    enabled: false
+    description: "Use unified ai-wrapper instead of individual wrappers"
+    env_override: ENABLE_UNIFIED_AI_WRAPPER
+    phase: 5
+
+# Rollout configuration
+rollout:
+  # Automatic rollback threshold
+  # If test pass rate drops below this, trigger warning
+  test_pass_threshold: 90
+
+  # Performance degradation threshold (percentage)
+  performance_degradation_threshold: 10

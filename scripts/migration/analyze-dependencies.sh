@@ -1,0 +1,176 @@
+#!/usr/bin/env bash
+# Multi-AI Orchestrium - Dependency Analyzer
+# Analyzes source dependencies between shell scripts
+#
+# Usage: bash scripts/migration/analyze-dependencies.sh [--output FILE]
+#
+# Output: Markdown formatted dependency map
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+
+OUTPUT_FILE="${1:-}"
+if [[ "$OUTPUT_FILE" == "--output" ]]; then
+    OUTPUT_FILE="${2:-$PROJECT_ROOT/docs/DEPENDENCY_MAP.md}"
+fi
+
+# Temporary file for collecting data
+TEMP_FILE=$(mktemp)
+trap "rm -f $TEMP_FILE" EXIT
+
+echo "# Multi-AI Orchestrium Dependency Map"
+echo ""
+echo "Generated: $(date '+%Y-%m-%d %H:%M:%S')"
+echo ""
+echo "This document shows the source dependencies between shell scripts."
+echo "Use this to understand the impact of moving files during refactoring."
+echo ""
+
+# Function to extract source statements from a file
+extract_sources() {
+    local file="$1"
+    grep -E '^\s*(source|\.)\s+' "$file" 2>/dev/null | \
+        sed -E 's/^\s*(source|\.)\s+//' | \
+        sed -E 's/\s*#.*$//' | \
+        sed -E 's/"//g' | \
+        sed -E "s/'//g" || true
+}
+
+# Analyze directories
+echo "## Summary"
+echo ""
+echo "| Directory | Shell Scripts | Total Lines |"
+echo "|-----------|---------------|-------------|"
+
+for dir in bin scripts src; do
+    if [[ -d "$PROJECT_ROOT/$dir" ]]; then
+        count=$(find "$PROJECT_ROOT/$dir" -name "*.sh" -type f | wc -l)
+        lines=$(find "$PROJECT_ROOT/$dir" -name "*.sh" -type f -exec wc -l {} + 2>/dev/null | tail -1 | awk '{print $1}' || echo "0")
+        echo "| $dir/ | $count | $lines |"
+    fi
+done
+
+echo ""
+echo "## Dependency Graph"
+echo ""
+
+# bin/ dependencies
+echo "### bin/ (CLI Layer)"
+echo ""
+echo '```'
+for file in "$PROJECT_ROOT"/bin/*.sh; do
+    if [[ -f "$file" ]]; then
+        filename=$(basename "$file")
+        echo "=== $filename ==="
+        sources=$(extract_sources "$file")
+        if [[ -n "$sources" ]]; then
+            echo "$sources" | while read -r src; do
+                # Resolve relative paths
+                if [[ "$src" == *'$'* ]]; then
+                    echo "  → $src (dynamic)"
+                else
+                    echo "  → $src"
+                fi
+            done
+        else
+            echo "  (no dependencies)"
+        fi
+        echo ""
+    fi
+done
+echo '```'
+echo ""
+
+# scripts/ dependencies
+echo "### scripts/ (Engine Layer)"
+echo ""
+echo '```'
+find "$PROJECT_ROOT/scripts" -name "*.sh" -type f | sort | while read -r file; do
+    relative_path="${file#$PROJECT_ROOT/}"
+    filename=$(basename "$file")
+    echo "=== $relative_path ==="
+    sources=$(extract_sources "$file")
+    if [[ -n "$sources" ]]; then
+        echo "$sources" | while read -r src; do
+            if [[ "$src" == *'$'* ]]; then
+                echo "  → $src (dynamic)"
+            else
+                echo "  → $src"
+            fi
+        done
+    else
+        echo "  (no dependencies)"
+    fi
+    echo ""
+done
+echo '```'
+echo ""
+
+# src/ dependencies
+if [[ -d "$PROJECT_ROOT/src" ]]; then
+    echo "### src/ (Platform Layer)"
+    echo ""
+    echo '```'
+    find "$PROJECT_ROOT/src" -name "*.sh" -type f | sort | while read -r file; do
+        relative_path="${file#$PROJECT_ROOT/}"
+        filename=$(basename "$file")
+        echo "=== $relative_path ==="
+        sources=$(extract_sources "$file")
+        if [[ -n "$sources" ]]; then
+            echo "$sources" | while read -r src; do
+                if [[ "$src" == *'$'* ]]; then
+                    echo "  → $src (dynamic)"
+                else
+                    echo "  → $src"
+                fi
+            done
+        else
+            echo "  (no dependencies)"
+        fi
+        echo ""
+    done
+    echo '```'
+    echo ""
+fi
+
+# Critical dependencies summary
+echo "## Critical Dependencies"
+echo ""
+echo "Files that are sourced by many others (high impact if moved):"
+echo ""
+
+# Find most commonly sourced files
+echo '```'
+find "$PROJECT_ROOT"/{bin,scripts,src} -name "*.sh" -type f 2>/dev/null | while read -r file; do
+    extract_sources "$file"
+done | sort | uniq -c | sort -rn | head -20
+echo '```'
+echo ""
+
+echo "## Migration Impact Analysis"
+echo ""
+echo "### bin/ → cli/ Migration"
+echo ""
+echo "Files that need updating when bin/ moves to cli/:"
+echo ""
+echo '```'
+grep -rl "bin/" "$PROJECT_ROOT"/{bin,scripts,src,tests} --include="*.sh" 2>/dev/null | \
+    sed "s|$PROJECT_ROOT/||" | sort | head -30 || echo "(none found)"
+echo '```'
+echo ""
+
+echo "### scripts/ → engine/ Migration"
+echo ""
+echo "Files that need updating when scripts/ moves to engine/:"
+echo ""
+echo '```'
+grep -rl "scripts/" "$PROJECT_ROOT"/{bin,scripts,src,tests,.claude} --include="*.sh" --include="*.md" 2>/dev/null | \
+    sed "s|$PROJECT_ROOT/||" | sort | head -30 || echo "(none found)"
+echo '```'
+echo ""
+
+echo "---"
+echo ""
+echo "Generated by: scripts/migration/analyze-dependencies.sh"
