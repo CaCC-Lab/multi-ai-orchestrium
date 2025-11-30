@@ -32,7 +32,12 @@ AI_SLOTS_DIR="${AI_SLOTS_DIR:-/tmp/multi-ai-slots}"
 mkdir -p "$AI_SLOTS_DIR" 2>/dev/null || true
 
 # クリーンアップトラップ
-trap 'cleanup_ai_slots' EXIT INT TERM
+# Only register EXIT trap in the main process, not in subshells (bash -c) to avoid
+# premature exit during sourcing. BASH_SUBSHELL > 0 indicates we're in a subshell.
+# Also skip if SKIP_RESOURCE_LIMITER_TRAP is set (for testing).
+if [[ "${BASH_SUBSHELL:-0}" -eq 0 ]] && [[ -z "${SKIP_RESOURCE_LIMITER_TRAP:-}" ]]; then
+    trap 'cleanup_ai_slots' EXIT INT TERM
+fi
 
 # ============================================================================
 # コア関数
