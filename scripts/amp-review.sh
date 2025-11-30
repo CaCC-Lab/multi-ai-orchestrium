@@ -19,8 +19,20 @@ mkdir -p "$VIBE_LOG_DIR"
 source "$SCRIPT_DIR/lib/sanitize.sh"
 source "$PROJECT_ROOT/bin/vibe-logger-lib.sh"
 
+# Load logging bridge for feature-flagged log structure
+if [[ -f "$PROJECT_ROOT/scripts/lib/review-logging-bridge.sh" ]]; then
+    source "$PROJECT_ROOT/scripts/lib/review-logging-bridge.sh"
+fi
+
 AMP_REVIEW_TIMEOUT=${AMP_REVIEW_TIMEOUT:-600}  # Default: 10 minutes (PM analysis)
-OUTPUT_DIR="${OUTPUT_DIR:-logs/amp-reviews}"
+
+# Use feature-flagged output directory if available
+if type get_review_output_dir &>/dev/null && is_feature_enabled "new_log_structure" 2>/dev/null; then
+    OUTPUT_DIR=$(get_review_output_dir "amp")
+else
+    OUTPUT_DIR="${OUTPUT_DIR:-logs/amp-reviews}"
+fi
+
 COMMIT_HASH="${COMMIT_HASH:-HEAD}"
 mkdir -p "$OUTPUT_DIR"
 

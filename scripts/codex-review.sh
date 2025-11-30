@@ -9,8 +9,21 @@ set -euo pipefail
 # Configuration
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
+
+# Load logging bridge for feature-flagged log structure
+if [[ -f "$PROJECT_ROOT/scripts/lib/review-logging-bridge.sh" ]]; then
+    source "$PROJECT_ROOT/scripts/lib/review-logging-bridge.sh"
+fi
+
 CODEX_REVIEW_TIMEOUT=${CODEX_REVIEW_TIMEOUT:-600}  # Default: 10 minutes
-OUTPUT_DIR="${OUTPUT_DIR:-logs/codex-reviews}"
+
+# Use feature-flagged output directory if available
+if type get_review_output_dir &>/dev/null && is_feature_enabled "new_log_structure" 2>/dev/null; then
+    OUTPUT_DIR=$(get_review_output_dir "codex")
+else
+    OUTPUT_DIR="${OUTPUT_DIR:-logs/codex-reviews}"
+fi
+
 COMMIT_HASH="${COMMIT_HASH:-HEAD}"
 
 # Review mode: slash | wrapper

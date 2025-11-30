@@ -14,6 +14,11 @@ PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
 # Load sanitization library
 source "$SCRIPT_DIR/lib/sanitize.sh"
 
+# Load logging bridge for feature-flagged log structure
+if [[ -f "$PROJECT_ROOT/scripts/lib/review-logging-bridge.sh" ]]; then
+    source "$PROJECT_ROOT/scripts/lib/review-logging-bridge.sh"
+fi
+
 # Load Markdown parser library
 if [[ -f "$SCRIPT_DIR/lib/markdown-parser.sh" ]]; then
     source "$SCRIPT_DIR/lib/markdown-parser.sh"
@@ -23,7 +28,14 @@ else
 fi
 
 SECURITY_REVIEW_TIMEOUT=${SECURITY_REVIEW_TIMEOUT:-900}  # Default: 15 minutes
-OUTPUT_DIR="${OUTPUT_DIR:-logs/claude-security-reviews}"
+
+# Use feature-flagged output directory if available
+if type get_review_output_dir &>/dev/null && is_feature_enabled "new_log_structure" 2>/dev/null; then
+    OUTPUT_DIR=$(get_review_output_dir "claude-security")
+else
+    OUTPUT_DIR="${OUTPUT_DIR:-logs/claude-security-reviews}"
+fi
+
 COMMIT_HASH="${COMMIT_HASH:-HEAD}"
 MIN_SEVERITY="${MIN_SEVERITY:-Low}"  # Critical/High/Medium/Low
 REVIEW_MODE="${REVIEW_MODE:-slash}"  # slash | wrapper

@@ -19,8 +19,20 @@ mkdir -p "$VIBE_LOG_DIR"
 source "$SCRIPT_DIR/lib/sanitize.sh"
 source "$PROJECT_ROOT/bin/vibe-logger-lib.sh"
 
+# Load logging bridge for feature-flagged log structure
+if [[ -f "$PROJECT_ROOT/scripts/lib/review-logging-bridge.sh" ]]; then
+    source "$PROJECT_ROOT/scripts/lib/review-logging-bridge.sh"
+fi
+
 DROID_REVIEW_TIMEOUT=${DROID_REVIEW_TIMEOUT:-900}  # Default: 15 minutes (enterprise analysis)
-OUTPUT_DIR="${OUTPUT_DIR:-logs/droid-reviews}"
+
+# Use feature-flagged output directory if available
+if type get_review_output_dir &>/dev/null && is_feature_enabled "new_log_structure" 2>/dev/null; then
+    OUTPUT_DIR=$(get_review_output_dir "droid")
+else
+    OUTPUT_DIR="${OUTPUT_DIR:-logs/droid-reviews}"
+fi
+
 COMMIT_HASH="${COMMIT_HASH:-HEAD}"
 COMPLIANCE_MODE=false
 mkdir -p "$OUTPUT_DIR"

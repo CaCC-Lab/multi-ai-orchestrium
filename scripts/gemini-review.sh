@@ -19,8 +19,20 @@ mkdir -p "$VIBE_LOG_DIR"
 source "$SCRIPT_DIR/lib/sanitize.sh"
 source "$PROJECT_ROOT/bin/vibe-logger-lib.sh"
 
+# Load logging bridge for feature-flagged log structure
+if [[ -f "$PROJECT_ROOT/scripts/lib/review-logging-bridge.sh" ]]; then
+    source "$PROJECT_ROOT/scripts/lib/review-logging-bridge.sh"
+fi
+
 GEMINI_REVIEW_TIMEOUT=${GEMINI_REVIEW_TIMEOUT:-1800}  # Default: 30 minutes (increased for complex reviews)
-OUTPUT_DIR="${OUTPUT_DIR:-logs/gemini-reviews}"
+
+# Use feature-flagged output directory if available
+if type get_review_output_dir &>/dev/null && is_feature_enabled "new_log_structure" 2>/dev/null; then
+    OUTPUT_DIR=$(get_review_output_dir "gemini")
+else
+    OUTPUT_DIR="${OUTPUT_DIR:-logs/gemini-reviews}"
+fi
+
 COMMIT_HASH="${COMMIT_HASH:-HEAD}"
 mkdir -p "$OUTPUT_DIR"
 

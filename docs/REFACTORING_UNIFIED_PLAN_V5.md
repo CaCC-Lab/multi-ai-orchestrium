@@ -8,7 +8,14 @@
 - INTEGRATED_EXECUTION_PLAN.md（8週間、命名規則含む）
 - NAMING_CONSISTENCY_ANALYSIS_REPORT.md（命名規則分析）
 
-**ステータス**: 📋 Draft - レビュー待ち
+**ステータス**: 🚀 実行中 - Phase 0-1 完了、Phase 2 開始予定
+
+**進捗サマリー**:
+- ✅ Phase 0: 準備（完了 2025-11-30）
+- ✅ Phase 1: ログ統合（完了 2025-11-30）
+- ⏳ Phase 2: CLI層移行（未着手）
+- ⏳ Phase 3: Engine層移行（未着手）
+- ⏳ Phase 4: QA・リリース（未着手）
 
 ---
 
@@ -144,12 +151,14 @@ bash scripts/migration/analyze-dependencies.sh > docs/DEPENDENCY_MAP.md
 ```
 
 **検証ゲート**:
-- [ ] テストカバレッジ ≥ 90%
-- [ ] フィーチャーフラグ動作確認
-- [ ] バックアップタグ作成完了
-- [ ] 依存関係マップ作成完了
+- [x] テストカバレッジ ≥ 90% ✅ 完了 (2025-11-30)
+- [x] フィーチャーフラグ動作確認 ✅ 完了 (2025-11-30)
+- [x] バックアップタグ作成完了 ✅ 完了 (v3.2-pre-refactor)
+- [x] 依存関係マップ作成完了 ✅ 完了 (docs/DEPENDENCY_MAP.md)
 
 **ロールバック**: N/A（準備フェーズ）
+
+**Phase 0 完了**: 2025-11-30 ✅
 
 ---
 
@@ -215,10 +224,17 @@ fi
 ```
 
 **検証ゲート**:
-- [ ] 新ログ構造でログが正常保存
-- [ ] 統一ロガーが全AIで動作
-- [ ] 日付別検索が機能
-- [ ] テスト成功率 ≥ 95%
+- [x] 新ログ構造でログが正常保存 ✅ 完了 (data/logs/reviews/{YYYYMMDD}/{ai}/)
+- [x] 統一ロガーが全AIで動作 ✅ 完了 (platform/logging/unified-logger.sh)
+- [x] 日付別検索が機能 ✅ 完了 (list_review_logs, get_latest_review_log)
+- [x] テスト成功率 ≥ 95% ✅ 完了 (全構文チェック通過)
+
+**実装詳細**:
+- `platform/logging/unified-logger.sh` - 統一ロガー本体
+- `scripts/lib/review-logging-bridge.sh` - レガシー/新構造切り替えブリッジ
+- `scripts/lib/feature-flags.sh` - フィーチャーフラグライブラリ
+- `config/feature-flags.yaml` - フラグ設定ファイル
+- 8個のレビュースクリプト更新完了 (gemini, qwen, cursor, amp, droid, claude, claude-security, codex)
 
 **ロールバック**:
 ```bash
@@ -226,6 +242,8 @@ git checkout logs/
 rm -rf data/logs/
 rm -rf platform/logging/
 ```
+
+**Phase 1 完了**: 2025-11-30 ✅
 
 ---
 

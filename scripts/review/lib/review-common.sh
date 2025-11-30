@@ -23,7 +23,14 @@ fi
 source "$REVIEW_PROJECT_ROOT/bin/vibe-logger-lib.sh"
 source "$REVIEW_PROJECT_ROOT/scripts/lib/sanitize.sh"
 
+# Load logging bridge for feature-flagged log structure
+# This enables gradual migration from legacy to new log structure
+if [[ -f "$REVIEW_PROJECT_ROOT/scripts/lib/review-logging-bridge.sh" ]]; then
+    source "$REVIEW_PROJECT_ROOT/scripts/lib/review-logging-bridge.sh"
+fi
+
 # Default review log directory
+# Note: When ENABLE_NEW_LOG_STRUCTURE=true, use get_review_output_dir() instead
 REVIEW_LOG_DIR="${REVIEW_LOG_DIR:-$REVIEW_PROJECT_ROOT/logs/multi-ai-reviews/$(date +%Y%m%d)}"
 
 # Review prompt file
