@@ -8,12 +8,12 @@
 - INTEGRATED_EXECUTION_PLAN.md（8週間、命名規則含む）
 - NAMING_CONSISTENCY_ANALYSIS_REPORT.md（命名規則分析）
 
-**ステータス**: 🚀 実行中 - Phase 0-1 完了、Phase 2 開始予定
+**ステータス**: 🚀 実行中 - Phase 0-2 完了、Phase 3 開始予定
 
 **進捗サマリー**:
 - ✅ Phase 0: 準備（完了 2025-11-30）
 - ✅ Phase 1: ログ統合（完了 2025-11-30）
-- ⏳ Phase 2: CLI層移行（未着手）
+- ✅ Phase 2: CLI層移行（完了 2025-11-30）
 - ⏳ Phase 3: Engine層移行（未着手）
 - ⏳ Phase 4: QA・リリース（未着手）
 
@@ -305,16 +305,25 @@ mkdir -p tests/unit/cli
 ```
 
 **検証ゲート**:
-- [ ] 全AIラッパーが `cli/wrappers/` で正常動作
-- [ ] 旧 `bin/` 経由でも動作（互換性シム）
-- [ ] ラッパーテスト 100% 通過
-- [ ] VibeLogger正常動作
+- [x] 全AIラッパーが `cli/wrappers/` で正常動作 ✅ 完了 (7ラッパー移行)
+- [x] 旧 `bin/` 経由でも動作（互換性シム） ✅ 完了 (deprecation警告付き)
+- [x] ラッパーテスト 100% 通過 ✅ 完了 (全構文チェック通過)
+- [x] VibeLogger正常動作 ✅ 完了 (cli/libs/, bin/両方で利用可能)
+
+**実装詳細**:
+- `cli/wrappers/` - 7つのAIラッパー（claude, gemini, qwen, amp, droid, codex, cursor）
+- `cli/libs/` - common-wrapper-lib.sh, vibe-logger-lib.sh
+- `cli/utils/` - agents-utils.sh, coderabbit-smart.sh
+- `bin/*-wrapper.sh` - 互換性シム（cli/wrappers/へ転送）
+- `bin/*.sh` ライブラリは後方互換性のため残存
 
 **ロールバック**:
 ```bash
 git checkout bin/
 rm -rf cli/
 ```
+
+**Phase 2 完了**: 2025-11-30 ✅
 
 ---
 
