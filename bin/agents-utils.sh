@@ -84,6 +84,158 @@ get_task_timeout() {
     esac
 }
 
+# ============================================================================
+# Phase 0: Dynamic Timeout Implementation (7AI Consensus)
+# Added: 2025-11-29
+# ============================================================================
+
+# Get AI-specific timeout adjustment multiplier
+# Args: ai_name
+# Returns: multiplier (e.g., 1.5, 0.8, 1.2)
+get_ai_timeout_multiplier() {
+    local ai="${1:-}"
+
+    # AI-specific timeout adjustments based on observed performance
+    case "$ai" in
+        droid)
+            echo "1.5"    # Droid is slower, needs more time
+            ;;
+        qwen)
+            echo "0.8"    # Qwen is faster
+            ;;
+        gemini)
+            echo "1.2"    # Gemini has web search overhead
+            ;;
+        claude)
+            echo "1.0"    # Claude is baseline
+            ;;
+        amp)
+            echo "1.0"    # Amp is standard
+            ;;
+        codex)
+            echo "1.0"    # Codex is standard
+            ;;
+        cursor)
+            echo "1.1"    # Cursor has IDE integration overhead
+            ;;
+        *)
+            echo "1.0"    # Default: no adjustment
+            ;;
+    esac
+}
+
+# Enhanced task classification with prompt length consideration
+# Args: prompt
+# Returns: "lightweight", "standard", or "critical"
+classify_task_enhanced() {
+    local prompt="$1"
+
+    # First, check keyword-based classification
+    local keyword_classification
+    keyword_classification=$(classify_task "$prompt")
+
+    # If keyword classification found critical, return immediately
+    if [[ "$keyword_classification" == "critical" ]]; then
+        echo "critical"
+        return
+    fi
+
+    # Get prompt length
+    local prompt_length=${#prompt}
+
+    # Phase 0: Length-based classification enhancement
+    # <500 chars: lightweight candidate
+    # 500-2000 chars: standard candidate
+    # >2000 chars: critical candidate (complex task)
+    if [[ $prompt_length -gt 2000 ]]; then
+        # Long prompts suggest complex tasks
+        if [[ "$keyword_classification" == "lightweight" ]]; then
+            # Override lightweight to standard for long prompts
+            echo "standard"
+        else
+            echo "critical"
+        fi
+    elif [[ $prompt_length -lt 500 ]]; then
+        # Short prompts are likely simple
+        echo "$keyword_classification"
+    else
+        # Medium length: use keyword classification
+        echo "$keyword_classification"
+    fi
+}
+
+# Get dynamic timeout based on prompt, AI, and base timeout
+# Phase 0 Implementation: Combines task classification + AI adjustment
+#
+# Args:
+#   $1 - prompt
+#   $2 - base_timeout (optional, default: 300)
+#   $3 - ai_name (optional)
+#
+# Returns: timeout in seconds (integer)
+#
+# Formula: base_timeout * classification_multiplier * ai_multiplier
+get_dynamic_timeout() {
+    local prompt="$1"
+    local base_timeout="${2:-300}"
+    local ai="${3:-}"
+
+    # Get enhanced classification
+    local classification
+    classification=$(classify_task_enhanced "$prompt")
+
+    # Classification multipliers (matching 7AI consensus)
+    local class_multiplier
+    case "$classification" in
+        lightweight)
+            class_multiplier="0.5"
+            ;;
+        standard)
+            class_multiplier="1.0"
+            ;;
+        critical)
+            class_multiplier="2.0"
+            ;;
+        *)
+            class_multiplier="1.0"
+            ;;
+    esac
+
+    # Get AI-specific multiplier
+    local ai_multiplier
+    ai_multiplier=$(get_ai_timeout_multiplier "$ai")
+
+    # Calculate final timeout using bc for floating point
+    local final_timeout
+    if command -v bc &>/dev/null; then
+        final_timeout=$(echo "$base_timeout * $class_multiplier * $ai_multiplier" | bc | cut -d'.' -f1)
+    else
+        # Fallback: integer approximation
+        # For 1.5, multiply by 15 and divide by 10
+        local class_int ai_int
+        class_int=$(echo "$class_multiplier * 10" | tr -d '.' | head -c 2)
+        ai_int=$(echo "$ai_multiplier * 10" | tr -d '.' | head -c 2)
+        final_timeout=$((base_timeout * class_int * ai_int / 100))
+    fi
+
+    # Ensure minimum timeout of 60 seconds
+    if [[ $final_timeout -lt 60 ]]; then
+        final_timeout=60
+    fi
+
+    # Log the calculation for debugging
+    if [[ "${DEBUG_TIMEOUT:-false}" == "true" ]]; then
+        echo "[DEBUG] Dynamic timeout: base=$base_timeout, class=$classification ($class_multiplier), ai=$ai ($ai_multiplier), final=$final_timeout" >&2
+    fi
+
+    echo "$final_timeout"
+}
+
+# Export new functions
+export -f get_ai_timeout_multiplier
+export -f classify_task_enhanced
+export -f get_dynamic_timeout
+
 # Get process label for task classification
 # Args: classification
 # Returns: process label string

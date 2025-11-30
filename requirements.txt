@@ -16,3 +16,16 @@ python-json-logger>=2.0.0  # Structured JSON logging format
 python-dotenv>=0.21.0    # Environment variable management (.env.collective)
 click>=8.1.0             # CLI framework for command execution
 
+# ========== API DEPENDENCIES ==========
+fastapi>=0.100.0         # Modern web framework for building APIs
+uvicorn>=0.22.0          # ASGI server implementation
+pydantic>=2.0.0          # Data validation using Python type hints
+python-multipart>=0.0.6  # Multipart support for FastAPI
+pyjwt>=2.4.0             # JSON Web Token implementation
+requests>=2.28.0         # HTTP library for API communication
+
+# ========== ENTERPRISE USER MANAGEMENT DEPENDENCIES ==========
+sqlalchemy>=2.0.0        # SQL toolkit and ORM for database persistence
+psycopg2-binary>=2.9.0   # PostgreSQL adapter for Python
+slowapi>=0.1.9           # Rate limiting for FastAPI (DoS protection)
+alembic>=1.12.0          # Database migration tool for SQLAlchemy

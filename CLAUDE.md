@@ -20,9 +20,20 @@
 Multi-AI Orchestriumは、7つのAIツール（Claude、Gemini、Amp、Qwen、Droid、Codex、Cursor）をYAML駆動ワークフローで協調させる次世代開発フレームワークです。ChatDevのロールベース協調とChain-of-Agentsの分割統治戦略を統合しています。
 
 **コアアーキテクチャパターン:**
+- **二大巨頭** (Claude CLI, Cursor-agent CLI): プロジェクトの中核を担う最重要AIエージェント
+  - **Claude CLI**: Anthropicモデル専用、最高品質の戦略・アーキテクチャ分析
+  - **Cursor-agent CLI**: マルチモデル対応、柔軟性最強のコード分析
+    - 対応モデル（2025.11.28時点）:
+      - Claude 4.5 Opus/Sonnet (200k/1M) - Anthropic
+      - Gemini 3 Pro (200k/1M) - Google
+      - GPT-5.1 / GPT-5.1 Codex (272k) - OpenAI
+      - Grok Code (256k) - xAI
+      - Composer 1 (200k) - Cursor独自
 - **戦略レイヤー** (Claude, Gemini, Amp): アーキテクチャ、調査、プロジェクト管理
 - **実装レイヤー** (Qwen, Droid): 高速プロトタイピング（37秒） + エンタープライズ品質（180秒）の並列実行
-- **統合レイヤー** (Codex, Cursor): コードレビュー、最適化、IDE統合
+- **統合レイヤー** (Codex, Cursor): コードレビュー、最適化、戦略的コード分析
+
+**重要: 全7AIはCLI Agentである（IDEではない）**
 
 **主要パフォーマンス指標:**
 - Qwen: 品質スコア94/100、実行時間37秒（5倍高速）
@@ -771,7 +782,7 @@ my-new-workflow() {
 
 **Phase 4.5更新**: `sanitize_input()`は2KB以上のプロンプトで文字制限を緩和します（ファイルベースルーティングにより安全）。
 
-**サニタイゼーションを決してバイパスしない** - 外部入力には必ず`sanitize_input()`を使用してください。
+**サニタイゼーションを決してバイパスしない** - 外部入力には必ず`sanitize_input_strict()`（新規コード）または`sanitize_input()`（既存コード）を使用してください。詳細: [docs/MULTI_AI_CORE_LIBRARY.md](docs/MULTI_AI_CORE_LIBRARY.md)
 
 ## 重要な制約
 

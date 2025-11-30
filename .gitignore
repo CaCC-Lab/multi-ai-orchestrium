@@ -169,6 +169,7 @@ coderabbit-cache/
 test-output/
 test-results/
 coverage/
+coverage_report/
 .coverage
 htmlcov/
 
