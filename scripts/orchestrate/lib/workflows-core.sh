@@ -272,18 +272,50 @@ multi-ai-speed-prototype() {
 - タスクの優先順位を決定
 - リスク管理計画を作成"
 
-    # Launch strategic layer in parallel
+    # Launch strategic layer with staggered start to reduce rate limit conflicts
+    # Stagger by 2 seconds to avoid simultaneous API calls
+    sleep 1  # Initial delay to let system settle
     call_ai_with_context "claude" "$claude_prompt" 120 "$claude_output" &
     local claude_pid=$!
+
+    sleep 2  # Stagger next call
     call_ai_with_context "gemini" "$gemini_prompt" 180 "$gemini_output" &
     local gemini_pid=$!
+
+    sleep 2  # Stagger final call
     call_ai_with_context "amp" "$amp_prompt" 120 "$amp_output" &
     local amp_pid=$!
 
-    # Wait for all strategic layer AIs
-    wait $claude_pid || log_warning "Claude architecture review timed out or failed"
-    wait $gemini_pid || log_warning "Gemini research timed out or failed"
-    wait $amp_pid || log_warning "Amp planning timed out or failed"
+    # Wait for all strategic layer AIs with enhanced error tracking
+    local claude_success=true
+    local gemini_success=true
+    local amp_success=true
+
+    if ! wait $claude_pid; then
+        log_warning "Claude architecture review timed out or failed"
+        claude_success=false
+    fi
+
+    if ! wait $gemini_pid; then
+        log_warning "Gemini research timed out or failed"
+        gemini_success=false
+    fi
+
+    if ! wait $amp_pid; then
+        log_warning "Amp planning timed out or failed"
+        amp_success=false
+    fi
+
+    # Validate that we have at least some results before continuing
+    local any_success=false
+    [[ "$claude_success" == "true" ]] && any_success=true
+    [[ "$gemini_success" == "true" ]] && any_success=true
+    [[ "$amp_success" == "true" ]] && any_success=true
+
+    if [[ "$any_success" == "false" ]]; then
+        log_error "All strategic layer AIs failed - cannot continue with speed prototype"
+        return 1
+    fi
 
     # Collect strategic layer results
     local architecture=""
@@ -340,36 +372,74 @@ $plan
 
 重要: ファイルは $PROJECT_ROOT/examples/eva_tetris.py に存在します。"
 
-    # Launch implementation layer in parallel
+    # Launch implementation layer with staggered start to reduce rate limit conflicts
     if [[ "$ENABLE_WORKTREES" == "true" ]]; then
         # NEW: ワークツリーベース並列実行（競合ゼロ）
         log_info "Creating worktrees for Qwen and Droid..."
         create_all_worktrees qwen droid
 
-        log_info "Executing parallel implementations in isolated worktrees..."
-        # ワークツリー内でAI実行
+        log_info "Executing staggered implementations in isolated worktrees..."
+        # ワークツリー内でAI実行 with staggered start
+        sleep 1  # Stagger first call
         (cd "$WORKTREE_BASE_DIR/qwen" && call_ai_with_context "qwen" "$qwen_prompt" 240 "$qwen_output") &
         local qwen_pid=$!
+
+        sleep 2  # Stagger second call
         (cd "$WORKTREE_BASE_DIR/droid" && call_ai_with_context "droid" "$droid_prompt" 900 "$droid_output") &
         local droid_pid=$!
 
-        # Wait for both implementations
-        wait $qwen_pid || log_warning "Qwen prototype timed out or failed"
-        wait $droid_pid || log_warning "Droid enterprise implementation timed out or failed"
+        # Wait for both implementations with enhanced error tracking
+        local qwen_success=true
+        local droid_success=true
 
-        # 結果をメインディレクトリにコピー
-        [ -f "$WORKTREE_BASE_DIR/qwen/$qwen_output" ] && cp "$WORKTREE_BASE_DIR/qwen/$qwen_output" "$qwen_output"
-        [ -f "$WORKTREE_BASE_DIR/droid/$droid_output" ] && cp "$WORKTREE_BASE_DIR/droid/$droid_output" "$droid_output"
+        if ! wait $qwen_pid; then
+            log_warning "Qwen prototype timed out or failed"
+            qwen_success=false
+        fi
+
+        if ! wait $droid_pid; then
+            log_warning "Droid enterprise implementation timed out or failed"
+            droid_success=false
+        fi
+
+        # 結果をメインディレクトリにコピー only if successful
+        [[ "$qwen_success" == "true" ]] && [ -f "$WORKTREE_BASE_DIR/qwen/$qwen_output" ] && cp "$WORKTREE_BASE_DIR/qwen/$qwen_output" "$qwen_output"
+        [[ "$droid_success" == "true" ]] && [ -f "$WORKTREE_BASE_DIR/droid/$droid_output" ] && cp "$WORKTREE_BASE_DIR/droid/$droid_output" "$droid_output"
+
+        # If both failed, validate we have at least one result
+        if [[ "$qwen_success" == "false" && "$droid_success" == "false" ]]; then
+            log_error "Both Qwen and Droid implementation AIs failed - cannot continue with speed prototype"
+            return 1
+        fi
     else
-        # LEGACY: 直接実行（後方互換性）
+        # LEGACY: Direct execution with staggered start (backward compatibility)
+        sleep 1  # Initial delay
         call_ai_with_context "qwen" "$qwen_prompt" 240 "$qwen_output" &
         local qwen_pid=$!
+
+        sleep 2  # Stagger second call
         call_ai_with_context "droid" "$droid_prompt" 900 "$droid_output" &  # 300→900秒: 実測で600秒でも大規模タスク失敗
         local droid_pid=$!
 
-        # Wait for both implementations
-        wait $qwen_pid || log_warning "Qwen prototype timed out or failed"
-        wait $droid_pid || log_warning "Droid enterprise implementation timed out or failed"
+        # Wait for both implementations with enhanced error tracking
+        local qwen_success=true
+        local droid_success=true
+
+        if ! wait $qwen_pid; then
+            log_warning "Qwen prototype timed out or failed"
+            qwen_success=false
+        fi
+
+        if ! wait $droid_pid; then
+            log_warning "Droid enterprise implementation timed out or failed"
+            droid_success=false
+        fi
+
+        # If both failed, validate we have at least one result
+        if [[ "$qwen_success" == "false" && "$droid_success" == "false" ]]; then
+            log_error "Both Qwen and Droid implementation AIs failed - cannot continue with speed prototype"
+            return 1
+        fi
     fi
 
     # Collect implementation results
@@ -399,7 +469,12 @@ $droid_impl
 4. パフォーマンス問題
 5. 最終実装への推奨事項"
 
-    call_ai_with_context "codex" "$codex_prompt" 240 "$codex_output"
+    # Add delay to avoid rate limit conflicts
+    sleep 1
+    if ! call_ai_with_context "codex" "$codex_prompt" 240 "$codex_output"; then
+        log_warning "Codex review failed, continuing with empty review"
+        touch "$codex_output"  # Create empty file to avoid errors later
+    fi
 
     local review=""
     [ -f "$codex_output" ] && review=$(cat "$codex_output")
@@ -470,7 +545,10 @@ EOF
 
 重要: 効率的な処理のため、上記要約を参考にしながら、必要に応じてreference_guide.txtの詳細ファイルを参照してください。"
 
-    call_ai_with_context "cursor" "$cursor_prompt" 900 "$cursor_output"
+    # Add delay to avoid rate limit conflicts
+    sleep 1
+    # Allow cursor failure to trigger fallback (set -e workaround)
+    call_ai_with_context "cursor" "$cursor_prompt" 900 "$cursor_output" || true
 
     # Validate cursor output (check for error responses)
     local cursor_valid=false
@@ -795,12 +873,19 @@ execute_ais_with_worktrees_parallel() {
         return 1
     fi
 
-    # Step 2: Execute AIs in parallel (TODO: implement parallel execution)
+    # Step 2: Execute AIs in parallel (capture PIDs for specific wait)
     local exit_code=0
+    local pids=()
+
     for ai in "${ais[@]}"; do
         execute_ai_with_worktree "$ai" "$task" "true" &
+        pids+=($!)
     done
-    wait || exit_code=$?
+
+    # Wait for all specific background processes to complete
+    for pid in "${pids[@]}"; do
+        wait "$pid" || { local current_exit_code=$?; exit_code=$current_exit_code; }
+    done
 
     # Step 3: Cleanup worktrees in parallel
     if ! cleanup_worktrees_parallel "${ais[@]}"; then

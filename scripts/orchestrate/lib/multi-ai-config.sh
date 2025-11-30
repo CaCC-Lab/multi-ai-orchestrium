@@ -204,8 +204,10 @@ get_dynamic_parallel_jobs() {
 # ============================================================================
 
 # Cache directory for AI execution results
-AI_CACHE_DIR="${PROJECT_ROOT:-.}/.cache/ai-results"
+AI_CACHE_DIR="${AI_CACHE_DIR:-${PROJECT_ROOT:-.}/.cache/ai-results}"
 AI_CACHE_TTL="${AI_CACHE_TTL:-86400}"  # Default: 24 hours (86400 seconds)
+AI_CACHE_MAX_SIZE_MB="${AI_CACHE_MAX_SIZE_MB:-100}"  # Default: 100MB max cache size
+AI_CACHE_CLEANUP_THRESHOLD="${AI_CACHE_CLEANUP_THRESHOLD:-80}"  # Cleanup when 80% full
 
 # Initialize AI cache directory
 init_ai_cache() {
@@ -277,12 +279,114 @@ check_cache() {
     return 0  # Cache hit
 }
 
+# ============================================================================
+# Cache Content Validation (Phase 5: 2025-11-27)
+# Purpose: Detect and reject cached error responses
+# ============================================================================
+
+# Known API error patterns that indicate failed responses
+# These patterns should NOT be cached or used from cache
+declare -a CACHE_ERROR_PATTERNS=(
+    "usage limit"
+    "resource_exhausted"
+    "hit your usage"
+    "ConnectError"
+    "rate limit exceeded"
+    "quota exceeded"
+    "API rate limit"
+    "too many requests"
+    "429 Too Many Requests"
+    "503 Service Unavailable"
+    "timeout exceeded"
+    "connection refused"
+    "connection reset"
+    "ECONNREFUSED"
+    "ETIMEDOUT"
+)
+
+# Validate cache content - returns 0 if valid, 1 if contains error patterns
+#
+# Arguments:
+#   $1 - Path to cache file
+#
+# Returns:
+#   0 - Cache content is valid (no error patterns found)
+#   1 - Cache content contains error pattern (should be invalidated)
+#
+# Usage:
+#   if validate_cache_content "/path/to/cache.cache"; then
+#       echo "Cache is valid"
+#   else
+#       echo "Cache contains error, invalidating"
+#   fi
+#
+validate_cache_content() {
+    local cache_file="$1"
+
+    # Quick sanity checks
+    if [ ! -f "$cache_file" ]; then
+        return 1  # File doesn't exist - invalid
+    fi
+
+    # Check file size - empty or very small files are suspicious
+    local file_size
+    file_size=$(wc -c < "$cache_file" 2>/dev/null || echo "0")
+    if [ "${file_size:-0}" -lt 50 ]; then
+        log_warning "Cache file too small (${file_size}B), likely error response"
+        return 1  # Too small - likely error message
+    fi
+
+    # Check for known error patterns in the first 500 bytes
+    # (Error messages typically appear at the start of the response)
+    local first_bytes
+    first_bytes=$(head -c 500 "$cache_file" 2>/dev/null || echo "")
+
+    for pattern in "${CACHE_ERROR_PATTERNS[@]}"; do
+        if echo "$first_bytes" | grep -qi "$pattern" 2>/dev/null; then
+            log_warning "Cache contains error pattern: '$pattern'"
+            return 1  # Error pattern found
+        fi
+    done
+
+    # Additional check: Look for common error indicators in full content
+    # But limit to first 2KB to avoid performance impact on large cached files
+    local content_head
+    content_head=$(head -c 2048 "$cache_file" 2>/dev/null || echo "")
+
+    # Check for JSON error structure
+    if echo "$content_head" | grep -qE '"error":\s*\{' 2>/dev/null; then
+        log_warning "Cache contains JSON error object"
+        return 1
+    fi
+
+    # Check for ERROR: prefix (common in CLI error output)
+    if echo "$content_head" | grep -qE '^(ERROR|Error|error):' 2>/dev/null; then
+        log_warning "Cache starts with error prefix"
+        return 1
+    fi
+
+    return 0  # Content is valid
+}
+
 # Save AI execution result to cache
 save_to_cache() {
     local cache_key="$1"
     local output_file="$2"
 
     init_ai_cache || return 1
+
+    # Phase 2 (Task 2.2): Auto-cleanup when cache is over threshold (2025-11-29)
+    # Check and cleanup before saving to prevent exceeding size limit
+    if is_cache_over_threshold 2>/dev/null; then
+        cleanup_cache_by_size 2>/dev/null || true
+    fi
+
+    # Phase 5: Validate content before saving to cache (2025-11-27)
+    # Never cache error responses - this prevents error propagation
+    if ! validate_cache_content "$output_file"; then
+        log_warning "Refusing to cache error response for: ${cache_key:0:16}..."
+        return 1  # Don't save errors to cache
+    fi
 
     local cache_file="$AI_CACHE_DIR/${cache_key}.cache"
     local meta_file="$AI_CACHE_DIR/${cache_key}.meta"
@@ -320,6 +424,14 @@ load_from_cache() {
         return 1  # Cache miss
     fi
 
+    # Phase 5: Validate cache content before loading (2025-11-27)
+    # Reject cached error responses to trigger proper fallback mechanism
+    if ! validate_cache_content "$cache_file"; then
+        log_warning "Cache contains error response, invalidating: ${cache_key:0:16}..."
+        rm -f "$cache_file" "$meta_file" 2>/dev/null
+        return 1  # Cache miss - force re-execution with fallback
+    fi
+
     # Copy cache to output file
     cp "$cache_file" "$output_file" 2>/dev/null || {
         log_warning "Failed to load cache: $cache_file"
@@ -340,6 +452,411 @@ load_from_cache() {
 
     return 0
 }
+
+# ============================================================================
+# Cache Size Management (Phase 2 - Task 2.2: 2025-11-29)
+# Purpose: Implement cache size limits and cleanup mechanisms
+# ============================================================================
+
+# Get current cache directory size in bytes
+#
+# Returns:
+#   Outputs cache size in bytes to stdout
+#   Returns 0 on success, 1 on failure
+#
+get_cache_size() {
+    if [ ! -d "$AI_CACHE_DIR" ]; then
+        echo "0"
+        return 0
+    fi
+
+    local size_bytes
+    # Cross-platform size calculation
+    if command -v du &>/dev/null; then
+        # Use du -sb for Linux, du -sk for macOS
+        if du -sb "$AI_CACHE_DIR" &>/dev/null; then
+            size_bytes=$(du -sb "$AI_CACHE_DIR" 2>/dev/null | awk '{print $1}')
+        else
+            # macOS fallback: du -sk returns size in KB
+            size_bytes=$(($(du -sk "$AI_CACHE_DIR" 2>/dev/null | awk '{print $1}') * 1024))
+        fi
+    else
+        # Fallback: sum file sizes
+        size_bytes=$(find "$AI_CACHE_DIR" -type f -exec wc -c {} + 2>/dev/null | tail -1 | awk '{print $1}')
+    fi
+
+    echo "${size_bytes:-0}"
+    return 0
+}
+
+# Get current cache size in MB
+#
+# Returns:
+#   Outputs cache size in MB to stdout
+#
+get_cache_size_mb() {
+    local size_bytes
+    size_bytes=$(get_cache_size)
+    echo "$((size_bytes / 1024 / 1024))"
+}
+
+# Check if cache is over the size threshold
+#
+# Returns:
+#   0 if cache needs cleanup (over threshold)
+#   1 if cache is within limits
+#
+is_cache_over_threshold() {
+    local current_size_mb
+    current_size_mb=$(get_cache_size_mb)
+    local threshold_mb=$((AI_CACHE_MAX_SIZE_MB * AI_CACHE_CLEANUP_THRESHOLD / 100))
+
+    if [ "$current_size_mb" -ge "$threshold_mb" ]; then
+        return 0  # Over threshold, needs cleanup
+    fi
+    return 1  # Within limits
+}
+
+# Cleanup old cache entries to stay within size limits
+# Strategy: Remove oldest entries (by modification time) until under 70% of max size
+#
+# Returns:
+#   0 on success
+#   1 on failure
+#
+cleanup_cache_by_size() {
+    if [ ! -d "$AI_CACHE_DIR" ]; then
+        return 0  # Nothing to clean
+    fi
+
+    local target_size_mb=$((AI_CACHE_MAX_SIZE_MB * 70 / 100))  # Target 70% of max
+    local current_size_mb
+    current_size_mb=$(get_cache_size_mb)
+
+    if [ "$current_size_mb" -le "$target_size_mb" ]; then
+        if [ "${CACHE_VERBOSE:-false}" = "true" ]; then
+            log_info "CACHE_CLEANUP: Not needed (${current_size_mb}MB <= ${target_size_mb}MB target)"
+        fi
+        return 0  # No cleanup needed
+    fi
+
+    log_info "CACHE_CLEANUP: Starting cleanup (${current_size_mb}MB > ${target_size_mb}MB target)"
+
+    local files_removed=0
+    local bytes_freed=0
+
+    # Get list of cache files sorted by modification time (oldest first)
+    # Only process .cache files (ignore .meta files - they'll be cleaned with their pair)
+    while read -r cache_file; do
+        if [ ! -f "$cache_file" ]; then
+            continue
+        fi
+
+        # Get file size before removal
+        local file_size
+        file_size=$(wc -c < "$cache_file" 2>/dev/null || echo "0")
+
+        # Get cache key from filename
+        local cache_key
+        cache_key=$(basename "$cache_file" .cache)
+        local meta_file="${AI_CACHE_DIR}/${cache_key}.meta"
+
+        # Remove both cache and meta files
+        rm -f "$cache_file" "$meta_file" 2>/dev/null
+
+        files_removed=$((files_removed + 1))
+        bytes_freed=$((bytes_freed + file_size))
+
+        # Check if we've reached target size
+        current_size_mb=$(get_cache_size_mb)
+        if [ "$current_size_mb" -le "$target_size_mb" ]; then
+            break
+        fi
+    done < <(find "$AI_CACHE_DIR" -name "*.cache" -type f -printf '%T+ %p\n' 2>/dev/null | sort | awk '{print $2}')
+
+    local mb_freed=$((bytes_freed / 1024 / 1024))
+    log_info "CACHE_CLEANUP: Complete - removed ${files_removed} entries, freed ${mb_freed}MB"
+
+    return 0
+}
+
+# Get cache statistics
+#
+# Outputs JSON-formatted cache statistics to stdout
+#
+get_cache_stats() {
+    local total_files=0
+    local total_size_bytes=0
+    local oldest_timestamp=""
+    local newest_timestamp=""
+    local expired_count=0
+    local current_time
+    current_time=$(date +%s)
+
+    if [ -d "$AI_CACHE_DIR" ]; then
+        # Count files and calculate size
+        total_files=$(find "$AI_CACHE_DIR" -name "*.cache" -type f 2>/dev/null | wc -l)
+        total_size_bytes=$(get_cache_size)
+
+        # Find oldest and newest cache entries
+        if [ "$total_files" -gt 0 ]; then
+            oldest_timestamp=$(find "$AI_CACHE_DIR" -name "*.meta" -type f -exec cat {} \; 2>/dev/null | sort -n | head -1)
+            newest_timestamp=$(find "$AI_CACHE_DIR" -name "*.meta" -type f -exec cat {} \; 2>/dev/null | sort -n | tail -1)
+
+            # Count expired entries
+            while read -r meta_file; do
+                local created_at
+                created_at=$(cat "$meta_file" 2>/dev/null || echo "0")
+                # Skip non-numeric content (e.g., JSON from worktree-state)
+                if ! [[ "$created_at" =~ ^[0-9]+$ ]]; then
+                    continue
+                fi
+                local age=$((current_time - created_at))
+                if [ "$age" -gt "$AI_CACHE_TTL" ]; then
+                    expired_count=$((expired_count + 1))
+                fi
+            done < <(find "$AI_CACHE_DIR" -name "*.meta" -type f 2>/dev/null)
+        fi
+    fi
+
+    local total_size_mb=$((total_size_bytes / 1024 / 1024))
+    local usage_percent=0
+    if [ "$AI_CACHE_MAX_SIZE_MB" -gt 0 ]; then
+        usage_percent=$((total_size_mb * 100 / AI_CACHE_MAX_SIZE_MB))
+    fi
+
+    # Output JSON format
+    cat <<EOF
+{
+  "total_entries": $total_files,
+  "total_size_bytes": $total_size_bytes,
+  "total_size_mb": $total_size_mb,
+  "max_size_mb": $AI_CACHE_MAX_SIZE_MB,
+  "usage_percent": $usage_percent,
+  "ttl_seconds": $AI_CACHE_TTL,
+  "expired_entries": $expired_count,
+  "oldest_timestamp": "${oldest_timestamp:-0}",
+  "newest_timestamp": "${newest_timestamp:-0}",
+  "cache_dir": "$AI_CACHE_DIR"
+}
+EOF
+}
+
+# Cleanup expired cache entries
+#
+# Removes all cache entries that have exceeded their TTL
+#
+cleanup_expired_cache() {
+    if [ ! -d "$AI_CACHE_DIR" ]; then
+        return 0
+    fi
+
+    local current_time
+    current_time=$(date +%s)
+    local removed_count=0
+
+    while read -r meta_file; do
+        local created_at
+        created_at=$(cat "$meta_file" 2>/dev/null || echo "0")
+        # Skip non-numeric content (e.g., JSON from worktree-state)
+        if ! [[ "$created_at" =~ ^[0-9]+$ ]]; then
+            continue
+        fi
+        local age=$((current_time - created_at))
+
+        if [ "$age" -gt "$AI_CACHE_TTL" ]; then
+            # Get corresponding cache file
+            local cache_file="${meta_file%.meta}.cache"
+            rm -f "$cache_file" "$meta_file" 2>/dev/null
+            removed_count=$((removed_count + 1))
+        fi
+    done < <(find "$AI_CACHE_DIR" -name "*.meta" -type f 2>/dev/null)
+
+    if [ "$removed_count" -gt 0 ]; then
+        log_info "CACHE_CLEANUP: Removed ${removed_count} expired entries"
+    fi
+
+    return 0
+}
+
+# Export cache management functions
+export -f get_cache_size get_cache_size_mb is_cache_over_threshold
+export -f cleanup_cache_by_size get_cache_stats cleanup_expired_cache
+
+# ============================================================================
+# Cache Warming (Phase 2 - Task 2.2.3: 2025-11-29)
+# Purpose: Pre-populate cache with common prompt responses
+# ============================================================================
+
+# Common prompt templates for cache warming
+# These are frequently used prompts that benefit from caching
+declare -a CACHE_WARM_PROMPTS=(
+    "Analyze this code for security vulnerabilities"
+    "Review this code for best practices"
+    "Explain what this code does"
+    "Suggest improvements for this code"
+    "Check for potential bugs in this code"
+)
+
+# Directory for warm cache templates
+CACHE_WARM_DIR="${CACHE_WARM_DIR:-${PROJECT_ROOT:-$(pwd)}/tests/fixtures/warm-cache}"
+
+# Warm cache with a specific prompt and AI
+#
+# Arguments:
+#   $1 - AI name (claude, gemini, qwen, etc.)
+#   $2 - Prompt content
+#   $3 - Response content to cache (optional - uses mock if not provided)
+#
+# Returns:
+#   0 on success
+#   1 on failure
+#
+warm_cache_entry() {
+    local ai="$1"
+    local prompt="$2"
+    local response="${3:-}"
+
+    if [ -z "$ai" ] || [ -z "$prompt" ]; then
+        log_error "warm_cache_entry: AI and prompt are required"
+        return 1
+    fi
+
+    init_ai_cache || return 1
+
+    local cache_key
+    cache_key=$(get_cache_key "$ai" "$prompt" 2>/dev/null)
+
+    if [ -z "$cache_key" ]; then
+        log_error "warm_cache_entry: Failed to generate cache key"
+        return 1
+    fi
+
+    local cache_file="$AI_CACHE_DIR/${cache_key}.cache"
+    local meta_file="$AI_CACHE_DIR/${cache_key}.meta"
+
+    # If response not provided, check for template file
+    if [ -z "$response" ]; then
+        local template_file="$CACHE_WARM_DIR/${ai}/default.md"
+        if [ -f "$template_file" ]; then
+            response=$(cat "$template_file" 2>/dev/null)
+        else
+            log_warning "warm_cache_entry: No response provided and no template found for $ai"
+            return 1
+        fi
+    fi
+
+    # Write cache file
+    echo "$response" > "$cache_file" 2>/dev/null || {
+        log_error "warm_cache_entry: Failed to write cache file"
+        return 1
+    }
+
+    # Write metadata
+    echo "$(date +%s)" > "$meta_file"
+
+    if [ "${CACHE_VERBOSE:-false}" = "true" ]; then
+        log_info "CACHE_WARM: ai=$ai | key=${cache_key:0:16}... | size=${#response}B"
+    fi
+
+    return 0
+}
+
+# Warm cache for all AIs with common prompts
+#
+# Arguments:
+#   $1 - Optional: specific AI to warm (if not provided, warms all)
+#
+# Returns:
+#   0 on success (at least one entry warmed)
+#   1 on failure (no entries warmed)
+#
+warm_cache_all() {
+    local target_ai="${1:-}"
+    local ais=("claude" "gemini" "qwen" "droid" "codex" "cursor" "amp")
+    local warmed_count=0
+
+    if [ -n "$target_ai" ]; then
+        ais=("$target_ai")
+    fi
+
+    log_info "CACHE_WARM: Starting cache warming for ${#ais[@]} AI(s)..."
+
+    for ai in "${ais[@]}"; do
+        for prompt in "${CACHE_WARM_PROMPTS[@]}"; do
+            if warm_cache_entry "$ai" "$prompt" 2>/dev/null; then
+                warmed_count=$((warmed_count + 1))
+            fi
+        done
+    done
+
+    log_info "CACHE_WARM: Complete - warmed ${warmed_count} cache entries"
+
+    if [ "$warmed_count" -gt 0 ]; then
+        return 0
+    fi
+    return 1
+}
+
+# Load cache from backup/export file
+#
+# Arguments:
+#   $1 - Path to backup file (tar.gz format)
+#
+# Returns:
+#   0 on success
+#   1 on failure
+#
+load_cache_backup() {
+    local backup_file="$1"
+
+    if [ ! -f "$backup_file" ]; then
+        log_error "load_cache_backup: Backup file not found: $backup_file"
+        return 1
+    fi
+
+    init_ai_cache || return 1
+
+    # Extract backup to cache directory
+    tar -xzf "$backup_file" -C "$AI_CACHE_DIR" 2>/dev/null || {
+        log_error "load_cache_backup: Failed to extract backup"
+        return 1
+    }
+
+    log_info "CACHE_LOAD: Loaded cache backup from $backup_file"
+    return 0
+}
+
+# Export cache to backup file
+#
+# Arguments:
+#   $1 - Optional: output file path (defaults to cache-backup-YYYYMMDD.tar.gz)
+#
+# Returns:
+#   Outputs backup file path to stdout
+#   Returns 0 on success, 1 on failure
+#
+export_cache_backup() {
+    local output_file="${1:-cache-backup-$(date +%Y%m%d).tar.gz}"
+
+    if [ ! -d "$AI_CACHE_DIR" ]; then
+        log_error "export_cache_backup: Cache directory not found"
+        return 1
+    fi
+
+    # Create backup
+    tar -czf "$output_file" -C "$(dirname "$AI_CACHE_DIR")" "$(basename "$AI_CACHE_DIR")" 2>/dev/null || {
+        log_error "export_cache_backup: Failed to create backup"
+        return 1
+    }
+
+    log_info "CACHE_EXPORT: Created backup at $output_file"
+    echo "$output_file"
+    return 0
+}
+
+# Export cache warming functions
+export -f warm_cache_entry warm_cache_all load_cache_backup export_cache_backup
 
 # ============================================================================
 # YAML Caching Mechanism (P1.2.1)
