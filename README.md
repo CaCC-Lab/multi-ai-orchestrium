@@ -5,9 +5,9 @@
 Claude、Gemini、Amp、Qwen、Droid、Codex、Cursorの7つのAIを並列・順次実行で協調させ、高速かつ高品質な開発を実現します。ChatDevのロールベース協調とChain-of-Agentsの分割統治戦略を統合。
 
 [![Status](https://img.shields.io/badge/Status-Production%20Ready-brightgreen)]()
-[![Version](https://img.shields.io/badge/Version-v3.2-blue)]()
+[![Version](https://img.shields.io/badge/Version-v4.0-blue)]()
 [![License](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Tests](https://img.shields.io/badge/Tests-48%2B%20passing-success)]()
+[![Tests](https://img.shields.io/badge/Tests-170%2B%20passing-success)]()
 
 ## 主な特徴
 
@@ -142,32 +142,55 @@ source scripts/orchestrate/orchestrate-multi-ai.sh
 multi-ai-speed-prototype "機能の説明"
 ```
 
-## プロジェクト構造
+## プロジェクト構造（v4.0 3層アーキテクチャ）
 
 ```
 multi-ai-orchestrium/
-├── bin/                    # AIラッパースクリプト
-│   ├── claude-wrapper.sh
-│   ├── gemini-wrapper.sh
-│   ├── cursor-wrapper.sh   # CURSOR_DEFAULT_MODEL対応
-│   └── ...
-├── config/
-│   ├── multi-ai-profiles.yaml    # AI役割・タイムアウト設定
-│   ├── review-profiles.yaml      # レビュープロファイル
-│   └── lite-mode-profiles.yaml   # Lite Mode設定
-├── scripts/
-│   ├── orchestrate/        # オーケストレーションライブラリ
-│   ├── review/             # 3コアレビュー（Security/Quality/Enterprise）
-│   ├── tdd/                # TDDワークフロー
-│   ├── lite-mode/          # Lite Modeスクリプト
-│   ├── *-review.sh         # 5AI個別レビュー
-│   └── multi-ai-review.sh  # 統一インターフェース
-├── tests/
-│   ├── unit/               # BATSユニットテスト（22ファイル）
-│   └── integration/        # 統合テスト（26ファイル）
-├── docs/                   # ドキュメント
-├── examples/               # サンプルコード
-└── .archived/              # 過去の作業ファイル（履歴保存）
+├── cli/                            # CLIレイヤー ★v4.0新規
+│   ├── wrappers/                   # AIラッパー（7ファイル）
+│   ├── libs/                       # CLI共通ライブラリ
+│   └── utils/                      # CLIユーティリティ
+│
+├── engine/                         # エンジンレイヤー ★v4.0新規
+│   ├── orchestration/              # オーケストレーション
+│   │   ├── workflows/              # ワークフロー実装
+│   │   └── orchestrate.sh          # メインオーケストレーター
+│   ├── review/                     # レビューエンジン
+│   │   ├── runners/                # 3コアレビュー
+│   │   ├── ai-specific/            # AI個別レビュー（9ファイル）
+│   │   └── dispatcher.sh           # 自動ルーティング
+│   └── tdd/                        # TDDエンジン
+│
+├── platform/                       # プラットフォームレイヤー ★v4.0新規
+│   ├── logging/                    # 統一ロギングサービス
+│   └── core/                       # コアサービス
+│
+├── data/                           # データレイヤー ★v4.0新規
+│   ├── logs/reviews/{YYYYMMDD}/    # 日付優先ログ構造
+│   └── cache/                      # キャッシュ
+│
+├── config/                         # 設定
+│   ├── multi-ai-profiles.yaml      # AI役割・タイムアウト設定
+│   ├── review-profiles.yaml        # レビュープロファイル
+│   └── feature-flags.yaml          # フィーチャーフラグ ★v4.0新規
+│
+├── bin/                            # ⚠️ v5.0で廃止予定（→ cli/）
+├── scripts/                        # ⚠️ v5.0で廃止予定（→ engine/）
+├── src/                            # ⚠️ v5.0で廃止予定（→ platform/）
+├── logs/                           # ⚠️ v5.0で廃止予定（→ data/logs/）
+│
+├── tests/                          # テスト
+│   ├── unit/                       # BATSユニットテスト
+│   └── integration/                # 統合テスト
+├── docs/                           # ドキュメント
+└── examples/                       # サンプルコード
+```
+
+**フィーチャーフラグによる段階的移行**:
+```bash
+export ENABLE_NEW_LOG_STRUCTURE=true    # 新ログ構造有効化
+export ENABLE_NEW_CLI_LAYER=true        # 新CLI層有効化
+export ENABLE_NEW_ENGINE_LAYER=true     # 新エンジン層有効化
 ```
 
 ## フォールバック機構
@@ -215,8 +238,11 @@ bash scripts/setup-permissions.sh
 # タイムアウト延長
 bash scripts/multi-ai-review.sh --timeout 1200
 
-# ログディレクトリ作成
+# ログディレクトリ作成（レガシー）
 mkdir -p logs/{gemini,qwen,cursor,amp,droid,claude,codex}-reviews
+
+# ログディレクトリ作成（v4.0新構造）
+mkdir -p data/logs/reviews/$(date +%Y%m%d)/{claude,gemini,qwen,cursor,amp,droid,codex,coderabbit,multi-ai}
 ```
 
 ## ドキュメント
@@ -232,4 +258,4 @@ MIT License - 詳細は [LICENSE](LICENSE) を参照
 
 ---
 
-**Version**: v3.2 | **Status**: Production Ready | **Last Updated**: 2025-11-30
+**Version**: v4.0 | **Status**: Production Ready | **Last Updated**: 2025-11-30

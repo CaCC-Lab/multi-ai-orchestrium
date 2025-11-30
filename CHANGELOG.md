@@ -5,6 +5,85 @@ All notable changes to the Multi-AI Orchestrium project will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.0.0] - 2025-11-30
+
+### 🔥 Breaking Changes
+
+- **ディレクトリ構造を3層アーキテクチャに全面刷新**
+  - `bin/` → `cli/` (CLIレイヤー)
+  - `scripts/` → `engine/` (エンジンレイヤー)
+  - `src/` → `platform/` (プラットフォームレイヤー)
+  - `logs/` → `data/logs/` (データレイヤー)
+
+- **ログディレクトリを日付優先構造に統合**
+  - 旧: `logs/{ai}-reviews/`
+  - 新: `data/logs/reviews/{YYYYMMDD}/{ai}/`
+
+### ✨ Added
+
+- **3層アーキテクチャ**
+  - `cli/`: CLIレイヤー（ラッパー、共通ライブラリ、ユーティリティ）
+  - `engine/`: エンジンレイヤー（オーケストレーション、レビュー、TDD）
+  - `platform/`: プラットフォームレイヤー（統一ロギング、コアサービス）
+  - `data/`: データレイヤー（ログ、キャッシュ）
+
+- **フィーチャーフラグシステム**
+  - `ENABLE_NEW_LOG_STRUCTURE`: 新ログ構造有効化
+  - `ENABLE_NEW_CLI_LAYER`: 新CLI層有効化
+  - `ENABLE_NEW_ENGINE_LAYER`: 新エンジン層有効化
+
+- **統一ロギングサービス** (`platform/logging/`)
+  - 日付優先の統合ログ構造
+  - AI別サブディレクトリ自動作成
+  - メタデータJSON自動保存
+
+- **マイグレーションガイド**
+  - `docs/MIGRATION_V3_TO_V4.md`: v3.x → v4.0 移行手順
+
+### 🔧 Changed
+
+- **エンジン層ファイル構成** (37ファイル)
+  - `engine/orchestration/orchestrate.sh`: メインオーケストレーター
+  - `engine/orchestration/libs/`: コア、AI統合、設定、ワークフローローダー
+  - `engine/orchestration/workflows/`: コア、ディスカッション、CoA、レビュー
+  - `engine/review/runners/`: 3コアレビュー + 統一インターフェース
+  - `engine/review/ai-specific/`: 9 AI個別レビュー
+  - `engine/review/adapters/`: 6 AI特性別アダプター
+  - `engine/review/libs/`: 共通ライブラリ
+  - `engine/tdd/`: TDDオーケストレーター、フェーズ
+
+- **CLI層ファイル構成** (11ファイル)
+  - `cli/wrappers/`: 7 AIラッパー
+  - `cli/libs/`: 共通ラッパーライブラリ、VibeLogger、エージェントユーティリティ
+  - `cli/utils/`: CodeRabbitスマートラッパー
+
+### ⚠️ Deprecated
+
+- 旧パスの互換性シムは **v5.0 で削除予定**
+  - `bin/` → `cli/`
+  - `scripts/` → `engine/`
+  - `src/` → `platform/`
+  - `logs/` → `data/logs/`
+
+### 🧪 Testing
+
+- **構文検証**: 170スクリプト全通過
+  - レガシー: 122スクリプト
+  - エンジン: 37スクリプト
+  - CLI: 11スクリプト
+- **互換性**: レガシー・新構造両方でオーケストレーターロード成功
+- **フィーチャーフラグ**: 環境変数による切り替え動作確認
+
+### 📚 Documentation
+
+- `CLAUDE.md`: 新3層アーキテクチャ反映、フィーチャーフラグ説明追加
+- `README.md`: v4.0対応、プロジェクト構造更新
+- `docs/REVIEW_ARCHITECTURE.md`: v4.0パスマッピング追加
+- `docs/MIGRATION_V3_TO_V4.md`: マイグレーションガイド新規作成
+- `docs/REFACTORING_UNIFIED_PLAN_V5.md`: Phase 0-4完了チェックリスト更新
+
+---
+
 ## [3.2.0] - 2025-10-25
 
 ### Added - Claude Review CLI Scripts

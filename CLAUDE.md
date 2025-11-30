@@ -40,115 +40,114 @@ Multi-AI Orchestriumは、7つのAIツール（Claude、Gemini、Amp、Qwen、Dr
 - Droid: 品質スコア84/100、実行時間180秒（エンタープライズグレード）
 - 総合成功率: 98%（冗長性により88%から向上）
 
-## プロジェクト構造
+## プロジェクト構造（v4.0 3層アーキテクチャ）
+
+**注意**: v4.0で3層アーキテクチャに移行しました。旧パス（scripts/, bin/, logs/）は互換性のため残存しますが、新規開発では新パス（engine/, cli/, data/）を使用してください。
 
 ```
 multi-ai-orchestrium/
 ├── config/
 │   ├── multi-ai-profiles.yaml          # YAML駆動のAIロール設定（7AI）
 │   ├── review-profiles.yaml            # レビュープロファイル設定（5プロファイル）
+│   ├── feature-flags.yaml              # フィーチャーフラグ設定（v4.0新規）
 │   ├── ai-cli-versions.yaml            # AIバージョン管理
 │   └── schema/
 │       └── multi-ai-profiles.schema.json
-├── scripts/
-│   ├── orchestrate/
-│   │   ├── orchestrate-multi-ai.sh     # メインオーケストレーター
-│   │   └── lib/                        # モジュール化ライブラリ（10ファイル）
-│   │       ├── multi-ai-core.sh        # コア機能（15関数）
-│   │       ├── multi-ai-ai-interface.sh # AI統合（5関数）
-│   │       ├── multi-ai-config.sh      # YAML設定（16関数）
-│   │       ├── multi-ai-workflows.sh   # ワークフローローダー
-│   │       ├── workflows-core.sh       # コアワークフロー
-│   │       ├── workflows-discussion.sh # ディスカッション
-│   │       ├── workflows-coa.sh        # Chain-of-Agents
-│   │       ├── workflows-review.sh     # レビューワークフロー
-│   │       └── workflows-review-quad.sh # Quad Review統合
-│   ├── review/
-│   │   ├── lib/
-│   │   │   ├── review-common.sh        # 共通機能（15関数）
-│   │   │   ├── review-prompt-loader.sh # プロンプト管理（7関数）
-│   │   │   └── review-adapters/        # AI特性別アダプター（6ファイル）
-│   │   │       ├── adapter-base.sh     # Template Method Pattern
-│   │   │       ├── adapter-gemini.sh   # Gemini特化（Web検索、CVE）
-│   │   │       ├── adapter-qwen.sh     # Qwen特化（高速解析）
-│   │   │       ├── adapter-droid.sh    # Droid特化（エンタープライズ）
-│   │   │       ├── adapter-claude.sh   # Claude特化（包括）
-│   │   │       └── adapter-claude-security.sh # Claudeセキュリティ
-│   │   ├── security-review.sh          # セキュリティレビュー（562行）
-│   │   ├── quality-review.sh           # 品質レビュー（466行）
-│   │   └── enterprise-review.sh        # エンタープライズレビュー（745行）
-│   ├── tdd/
-│   │   ├── tdd-multi-ai.sh             # TDDサイクルオーケストレーション
-│   │   └── tdd-multi-ai-phases.sh      # 6フェーズTDD実装
-│   ├── lib/
-│   │   ├── sanitize.sh                 # 入力検証、セキュリティ
-│   │   └── tdd-multi-ai-common.sh      # TDD共通関数
-│   ├── amp-review.sh                   # Ampレビュー（599行）
-│   ├── cursor-review.sh                # Cursorレビュー（597行）
-│   ├── droid-review.sh                 # Droidレビュー（701行）
-│   ├── gemini-review.sh                # Geminiレビュー（583行）
-│   ├── qwen-review.sh                  # Qwenレビュー（584行）
-│   ├── claude-review.sh                # Claude包括レビュー（650行）
-│   ├── claude-security-review.sh       # Claudeセキュリティレビュー（560行）
-│   ├── codex-review.sh                 # Codexレビュー（653行）
-│   ├── coderabbit-review.sh            # CodeRabbitレビュー（1,848行）
-│   ├── multi-ai-review.sh              # 統一インターフェース（826行）
-│   ├── review-dispatcher.sh            # 自動ルーティング（336行）
-│   ├── collect-review-metrics.sh       # メトリクス収集（405行）
-│   ├── validate-config.sh              # YAML設定検証
-│   └── benchmark-yaml-caching.sh       # YAMLキャッシュベンチマーク
-├── bin/
-│   ├── claude-wrapper.sh               # Claudeラッパー
-│   ├── gemini-wrapper.sh               # Geminiラッパー
-│   ├── amp-wrapper.sh                  # Ampラッパー
-│   ├── qwen-wrapper.sh                 # Qwenラッパー
-│   ├── droid-wrapper.sh                # Droidラッパー
-│   ├── codex-wrapper.sh                # Codexラッパー
-│   ├── cursor-wrapper.sh               # Cursorラッパー
-│   ├── common-wrapper-lib.sh           # 共通ライブラリ（21KB）
-│   ├── vibe-logger-lib.sh              # AI最適化構造化ロギング（14KB）
-│   ├── agents-utils.sh                 # AGENTS.mdからのタスク分類
-│   └── coderabbit-smart.sh             # CodeRabbitスマートラッパー
-├── src/
-│   ├── core/                           # キャッシュ、設定、バージョンチェック
-│   ├── install/                        # インストーラー、アップデーター、ロールバック
-│   ├── ui/                             # インタラクティブUI、レポート
-│   └── utils/                          # ヘルパーユーティリティ
+│
+├── cli/                                # ★ CLIレイヤー（v4.0新規、旧bin/）
+│   ├── wrappers/                       # AIラッパー（7ファイル）
+│   │   ├── claude-wrapper.sh
+│   │   ├── gemini-wrapper.sh
+│   │   ├── qwen-wrapper.sh
+│   │   ├── amp-wrapper.sh
+│   │   ├── droid-wrapper.sh
+│   │   ├── codex-wrapper.sh
+│   │   └── cursor-wrapper.sh
+│   ├── libs/                           # CLI共通ライブラリ
+│   │   ├── common-wrapper-lib.sh
+│   │   └── vibe-logger-lib.sh
+│   └── utils/                          # CLIユーティリティ
+│       ├── agents-utils.sh
+│       └── coderabbit-smart.sh
+│
+├── engine/                             # ★ エンジンレイヤー（v4.0新規、旧scripts/）
+│   ├── orchestration/                  # オーケストレーション
+│   │   ├── orchestrate.sh              # メインオーケストレーター
+│   │   ├── libs/                       # コアライブラリ
+│   │   │   ├── core.sh
+│   │   │   ├── ai-interface.sh
+│   │   │   ├── config.sh
+│   │   │   └── workflows-loader.sh
+│   │   └── workflows/                  # ワークフロー実装
+│   │       ├── core.sh
+│   │       ├── discussion.sh
+│   │       ├── coa.sh
+│   │       ├── review.sh
+│   │       └── review-quad.sh
+│   ├── review/                         # レビューエンジン
+│   │   ├── runners/                    # 3コアレビュー + 統一インターフェース
+│   │   │   ├── security-review.sh
+│   │   │   ├── quality-review.sh
+│   │   │   ├── enterprise-review.sh
+│   │   │   └── multi-ai-review.sh
+│   │   ├── ai-specific/                # AI別レビュー（9ファイル）
+│   │   ├── adapters/                   # AI特性別アダプター（6ファイル）
+│   │   ├── libs/                       # レビュー共通ライブラリ
+│   │   └── dispatcher.sh               # 自動ルーティング
+│   ├── tdd/                            # TDDエンジン
+│   │   ├── tdd-orchestrator.sh
+│   │   └── tdd-phases.sh
+│   └── libs/                           # エンジン共通ライブラリ
+│       ├── sanitize.sh
+│       ├── feature-flags.sh
+│       └── tdd-common.sh
+│
+├── platform/                           # ★ プラットフォームレイヤー（v4.0新規、旧src/）
+│   ├── logging/                        # 統一ロギング
+│   │   └── unified-logger.sh
+│   ├── core/                           # キャッシュ、設定
+│   ├── lifecycle/                      # ライフサイクル管理
+│   └── reporting/                      # レポーティング
+│
+├── data/                               # ★ データディレクトリ（v4.0新規）
+│   ├── logs/                           # 統合ログ
+│   │   └── reviews/{YYYYMMDD}/{ai}/    # 日付優先構造
+│   └── cache/                          # キャッシュ
+│
+├── bin/                                # ⚠️ 互換性シム（v5.0で削除予定）
+│   ├── *-wrapper.sh                    # → cli/wrappers/ へ転送
+│   └── *.sh                            # ライブラリは残存
+│
+├── scripts/                            # ⚠️ レガシー（互換性維持）
+│   ├── orchestrate/                    # → engine/orchestration/
+│   ├── review/                         # → engine/review/
+│   ├── tdd/                            # → engine/tdd/
+│   └── *-review.sh                     # → engine/review/ai-specific/
+│
 ├── tests/
 │   ├── unit/                           # ユニットテスト（11個、BATS形式）
 │   ├── integration/                    # 統合テスト（10個）
 │   ├── e2e/                            # E2Eテスト
-│   ├── fixtures/                       # テストフィクスチャ
 │   ├── lib/                            # テストヘルパー
-│   ├── reports/                        # テストレポート
-│   ├── test-amp-review.sh              # Ampレビューテスト
-│   ├── test-cursor-review.sh           # Cursorレビューテスト
-│   ├── test-droid-review.sh            # Droidレビューテスト
-│   ├── test-qwen-review.sh             # Qwenレビューテスト
-│   └── run-all-review-tests.sh         # 全レビューテスト実行
+│   └── run-*.sh                        # テスト実行スクリプト
+│
 ├── docs/
-│   ├── REVIEW_SYSTEM_GUIDE.md          # ユーザーガイド（1,024行）
-│   ├── REVIEW_ARCHITECTURE.md          # アーキテクチャ（1,024行）
-│   ├── FIVE_AI_REVIEW_GUIDE.md         # 5AIレビューガイド（674行）
-│   ├── PROJECT_COMPLETION_SUMMARY.md   # プロジェクト完了サマリー
-│   ├── OPTION_D++_IMPLEMENTATION_PLAN.md # 実装計画（59KB）
-│   ├── ARCHITECTURE.md                 # 全体アーキテクチャ（32KB）
-│   ├── CONTRIBUTING.md                 # 貢献ガイドライン（38KB）
-│   ├── reviews/                        # AI別レビューガイド（5個）
-│   └── test-observations/              # テスト観察表（4個）
-└── logs/
-    ├── vibe/YYYYMMDD/                  # VibeLoggerログ
-    ├── gemini-reviews/                 # Geminiレビュー結果
-    ├── qwen-reviews/                   # Qwenレビュー結果
-    ├── cursor-reviews/                 # Cursorレビュー結果
-    ├── amp-reviews/                    # Ampレビュー結果
-    ├── droid-reviews/                  # Droidレビュー結果
-    ├── claude-reviews/                 # Claudeレビュー結果
-    ├── claude-security-reviews/        # Claudeセキュリティレビュー結果
-    ├── coderabbit-reviews/             # CodeRabbitレビュー結果
-    ├── multi-ai-reviews/               # 統合レビュー結果
-    ├── metrics/                        # メトリクスレポート
-    └── 7ai-reviews/                    # 7AI協調レビュー結果
+│   ├── REFACTORING_UNIFIED_PLAN_V5.md  # v4.0リファクタリング計画
+│   ├── REVIEW_SYSTEM_GUIDE.md          # ユーザーガイド
+│   ├── ARCHITECTURE.md                 # アーキテクチャ
+│   └── ...
+│
+└── logs/                               # ⚠️ レガシーログ（互換性維持）
+    └── {ai}-reviews/                   # → data/logs/reviews/{date}/{ai}/
+```
+
+### フィーチャーフラグによる段階的移行
+
+```bash
+# 新構造を有効化（環境変数）
+export ENABLE_NEW_LOG_STRUCTURE=true    # Phase 1: data/logs/
+export ENABLE_NEW_CLI_LAYER=true        # Phase 2: cli/
+export ENABLE_NEW_ENGINE_LAYER=true     # Phase 3: engine/
 ```
 
 ## 13個のレビュースクリプト体系
