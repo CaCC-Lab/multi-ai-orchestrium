@@ -17,7 +17,11 @@
 6. [エラーハンドリング](#エラーハンドリング)
 7. [パフォーマンス最適化](#パフォーマンス最適化)
 8. [セキュリティ](#セキュリティ)
-9. [CodeRabbit統合](#coderabbit統合)
+9. [TDD（テスト駆動開発）](#tddテスト駆動開発)
+10. [ChatDev開発](#chatdev開発)
+11. [Chain-of-Agents（CoA）](#chain-of-agentscoa)
+12. [AsyncThink](#asyncthink)
+13. [CodeRabbit統合](#coderabbit統合)
 
 ---
 
@@ -324,6 +328,240 @@ bash run review multi-ai --profile fast
 
 5. **ログ出力の無視**
    - `logs/`ディレクトリを定期確認
+
+---
+
+## TDD（テスト駆動開発）
+
+Multi-AI Orchestriumは7AIを活用したTDDワークフローを提供します。
+
+### TDDサイクル
+
+```
+┌─────────────────────────────────────────────────────┐
+│                  TDDサイクル                        │
+├─────────────────────────────────────────────────────┤
+│                                                     │
+│   PLAN → RED → GREEN → REFACTOR → REVIEW          │
+│    Amp   Claude  Qwen    Droid     Codex           │
+│          Gemini                    Cursor          │
+│                                                     │
+└─────────────────────────────────────────────────────┘
+```
+
+### 利用可能なプロファイル
+
+| プロファイル | 特徴 | 所要時間 |
+|------------|------|----------|
+| `classic_cycle` | 伝統的TDD | 15-20分 |
+| `speed_first` | Qwen中心の高速TDD | 10-12分 |
+| `quality_first` | Droid中心の高品質TDD | 20-25分 |
+| `balanced` | バランス型（デフォルト） | 15-19分 |
+| `six_phases` | 6フェーズ完全TDD | 25-30分 |
+
+### 基本コマンド
+
+```bash
+# プロファイル設定
+export TDD_PROFILE=balanced
+
+# TDDサイクル実行
+bash run tdd tdd-multi-ai-cycle "認証機能"
+
+# 高速TDD（一時停止なし）
+bash run tdd tdd-multi-ai-fast "シンプルな機能"
+
+# 個別フェーズ実行
+tdd-multi-ai-plan "機能"      # Phase 0: 計画
+tdd-multi-ai-red "機能"       # Phase 1: 失敗するテスト
+tdd-multi-ai-green "テスト"   # Phase 2: テストを通す
+tdd-multi-ai-refactor "コード" # Phase 3: リファクタリング
+tdd-multi-ai-review "実装"    # Phase 4: レビュー
+```
+
+### ペアプログラミング
+
+```bash
+# ドライバーモード（Qwen + Droid）
+pair-multi-ai-driver "タスク"
+
+# ナビゲーターモード（Gemini + Amp）
+pair-multi-ai-navigator "コード"
+```
+
+---
+
+## ChatDev開発
+
+ChatDevパターンは、AIに役割（ロール）を割り当てて階層的に開発を進める手法です。
+
+### ロール階層
+
+```
+┌─────────────────────────────────────────────────────┐
+│                 ChatDev ロール階層                   │
+├─────────────────────────────────────────────────────┤
+│                                                     │
+│   CEO (Claude)                                      │
+│     └── CTO (Gemini)                               │
+│           └── Programmers (Qwen + Droid 並列)       │
+│                 └── Reviewer (Codex)               │
+│                       └── Tester (Cursor)          │
+│                                                     │
+└─────────────────────────────────────────────────────┘
+```
+
+### 使用方法
+
+```bash
+# ChatDev開発ワークフロー実行
+multi-ai-chatdev-develop "Eコマースサイト"
+
+# YAML設定での役割定義
+# config/multi-ai-profiles.yaml
+```
+
+### 各ロールの責務
+
+| ロール | AI | 責務 |
+|--------|-----|------|
+| CEO | Claude | 戦略決定、最終承認 |
+| CTO | Gemini | 技術選定、アーキテクチャ |
+| Programmers | Qwen, Droid | コード実装（並列） |
+| Reviewer | Codex | コードレビュー、品質保証 |
+| Tester | Cursor | テスト実行、統合確認 |
+
+### 推奨シナリオ
+
+- 新規プロジェクトの立ち上げ
+- 複雑なシステムの設計・実装
+- チーム開発のシミュレーション
+
+---
+
+## Chain-of-Agents（CoA）
+
+CoAは長文ドキュメントや複雑な分析を「分割統治」で処理するパターンです。
+
+### アーキテクチャ
+
+```
+┌─────────────────────────────────────────────────────┐
+│               Chain-of-Agents (CoA)                 │
+├─────────────────────────────────────────────────────┤
+│                                                     │
+│   Document                                          │
+│      │                                              │
+│      ▼                                              │
+│   ┌──────────┬──────────┬──────────┐               │
+│   │ Worker 1 │ Worker 2 │ Worker 3 │  並列分析     │
+│   │ (Qwen)   │ (Droid)  │ (Cursor) │               │
+│   └────┬─────┴────┬─────┴────┬─────┘               │
+│        │          │          │                      │
+│        └──────────┼──────────┘                      │
+│                   ▼                                 │
+│             Manager (Claude)     統合・要約         │
+│                   │                                 │
+│                   ▼                                 │
+│            Final Analysis                           │
+│                                                     │
+└─────────────────────────────────────────────────────┘
+```
+
+### 計算複雑度
+
+- **従来**: O(n²) - 全AI間で直接通信
+- **CoA**: O(nk) - Manager経由で効率化
+
+### 使用方法
+
+```bash
+# CoA分析実行
+multi-ai-coa-analyze "大規模技術ドキュメント"
+
+# 長文レポート分析
+multi-ai-coa-analyze "$(cat docs/ARCHITECTURE.md)"
+```
+
+### 推奨シナリオ
+
+- 大規模ドキュメントの分析（100KB以上）
+- 複数視点からの包括的評価
+- レガシーコードベースの理解
+
+---
+
+## AsyncThink
+
+AsyncThinkはバックグラウンドオーケストレーションと進捗監視を提供する非同期処理フレームワークです。
+
+### 概要
+
+```
+┌─────────────────────────────────────────────────────┐
+│                   AsyncThink                        │
+├─────────────────────────────────────────────────────┤
+│                                                     │
+│   submit-spec → Job Queue → Background Execution    │
+│                     │                               │
+│                     ▼                               │
+│              Progress Monitoring                    │
+│                     │                               │
+│                     ▼                               │
+│               Result Collection                     │
+│                                                     │
+└─────────────────────────────────────────────────────┘
+```
+
+### 主要コマンド
+
+```bash
+# ジョブ投入
+asyncthink-integration.sh submit-spec --spec spec.md --priority high
+
+# ステータス確認
+asyncthink-integration.sh status <job_id>
+
+# ジョブ一覧
+asyncthink-integration.sh list
+
+# ログ確認
+asyncthink-integration.sh logs <job_id> --tail 50
+
+# 完了待機
+asyncthink-integration.sh wait <job_id> --timeout 900
+
+# キャンセル
+asyncthink-integration.sh cancel <job_id>
+```
+
+### JOIN待機ポリシー
+
+| ポリシー | 説明 | ユースケース |
+|---------|------|-------------|
+| `eager` | 全ワーカー完了を待機 | 品質重視 |
+| `lazy` | 最初の成功で続行 | 速度重視 |
+| `hybrid` | タイムアウト付き待機（デフォルト） | バランス |
+
+```bash
+# ポリシー設定
+export JOIN_POLICY=hybrid
+```
+
+### ストレージ構造
+
+```
+logs/asyncthink/
+├── jobs/          # ジョブメタデータ（JSON）
+├── logs/          # 実行ログ
+└── tmp/           # 一時ファイル
+```
+
+### 推奨シナリオ
+
+- 長時間実行タスクのバックグラウンド処理
+- 複数AIの非同期協調
+- CI/CDパイプラインへの統合
 
 ---
 
