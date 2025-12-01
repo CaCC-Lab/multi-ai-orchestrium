@@ -9,6 +9,7 @@
 
 ## 目次
 
+0. [ベストコンビネーション](#ベストコンビネーション) ★推奨
 1. [ワークフロー選択](#ワークフロー選択)
 2. [AI役割分担](#ai役割分担)
 3. [タイムアウト設定](#タイムアウト設定)
@@ -22,6 +23,320 @@
 11. [Chain-of-Agents（CoA）](#chain-of-agentscoa)
 12. [AsyncThink](#asyncthink)
 13. [CodeRabbit統合](#coderabbit統合)
+
+---
+
+## ベストコンビネーション
+
+機能を組み合わせることで、単体使用を超える相乗効果が得られます。
+
+### コンビネーション一覧
+
+| パターン名 | 組み合わせ | 効果 | 所要時間 |
+|-----------|-----------|------|----------|
+| 🚀 Ultimate Pipeline | ChatDev + TDD + Review + CoA | 設計から品質保証まで完全自動化 | 60-90分 |
+| ⚡ Turbo Parallel | Git Worktrees + orchestrate + AsyncThink | ファイル競合なし並列バックグラウンド処理 | 10-15分 |
+| 🎯 Quality Max | TDD + Quad Review + CodeRabbit | テスト駆動 + 多層レビュー | 30-45分 |
+| 🌱 Starter Combo | Lite Mode + TDD + Review | 1-3 AIで始める品質保証開発 | 15-25分 |
+| 📊 Deep Analysis | CoA + Review + CodeRabbit | 大規模コードベースの徹底解析 | 20-30分 |
+
+---
+
+### 🚀 Pattern 1: Ultimate Pipeline（最強パイプライン）
+
+**組み合わせ**: ChatDev + TDD + Review + CoA
+
+設計から実装、テスト、レビュー、最終分析まで一気通貫で実行する究極のパイプライン。
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                    Ultimate Pipeline                            │
+├─────────────────────────────────────────────────────────────────┤
+│                                                                 │
+│  Phase 1: ChatDev設計（20分）                                   │
+│  ┌─────────────────────────────────────────────────────────┐   │
+│  │ CEO(Claude) → CTO(Gemini) → Design Document             │   │
+│  └─────────────────────────────────────────────────────────┘   │
+│                          │                                      │
+│                          ▼                                      │
+│  Phase 2: TDD実装（25分）                                       │
+│  ┌─────────────────────────────────────────────────────────┐   │
+│  │ RED → GREEN → REFACTOR (Qwen + Droid並列)               │   │
+│  └─────────────────────────────────────────────────────────┘   │
+│                          │                                      │
+│                          ▼                                      │
+│  Phase 3: Quad Review（20分）                                   │
+│  ┌─────────────────────────────────────────────────────────┐   │
+│  │ Security + Quality + CodeRabbit + Codex 並列            │   │
+│  └─────────────────────────────────────────────────────────┘   │
+│                          │                                      │
+│                          ▼                                      │
+│  Phase 4: CoA最終分析（15分）                                   │
+│  ┌─────────────────────────────────────────────────────────┐   │
+│  │ Workers(並列) → Manager(統合) → Final Report            │   │
+│  └─────────────────────────────────────────────────────────┘   │
+│                                                                 │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+**実行コマンド**:
+
+```bash
+#!/bin/bash
+# ultimate-pipeline.sh
+
+set -euo pipefail
+PROJECT="$1"
+
+echo "=== Phase 1: ChatDev設計 ==="
+multi-ai-chatdev-develop "$PROJECT - 設計フェーズ"
+
+echo "=== Phase 2: TDD実装 ==="
+export TDD_PROFILE=quality_first
+tdd-multi-ai-cycle "$PROJECT"
+
+echo "=== Phase 3: Quad Review ==="
+multi-ai-quad-review "$PROJECT - 実装レビュー"
+
+echo "=== Phase 4: CoA最終分析 ==="
+multi-ai-coa-analyze "$(cat logs/latest-implementation.md)"
+
+echo "✅ Ultimate Pipeline完了"
+```
+
+**推奨シナリオ**: 新規プロダクト開発、重要機能のフルスクラッチ実装
+
+---
+
+### ⚡ Pattern 2: Turbo Parallel（超並列処理）
+
+**組み合わせ**: Git Worktrees + orchestrate + AsyncThink
+
+7AIが独立したワークツリーでバックグラウンド並列実行。ファイル競合ゼロ。
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                     Turbo Parallel                              │
+├─────────────────────────────────────────────────────────────────┤
+│                                                                 │
+│  Main Repository                                                │
+│       │                                                         │
+│       ├── worktrees/claude/   ← Claude独立作業                 │
+│       ├── worktrees/gemini/   ← Gemini独立作業                 │
+│       ├── worktrees/qwen/     ← Qwen独立作業                   │
+│       ├── worktrees/droid/    ← Droid独立作業                  │
+│       ├── worktrees/codex/    ← Codex独立作業                  │
+│       ├── worktrees/cursor/   ← Cursor独立作業                 │
+│       └── worktrees/amp/      ← Amp独立作業                    │
+│                                                                 │
+│  AsyncThink: バックグラウンドで進捗監視 & 結果収集             │
+│                                                                 │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+**実行コマンド**:
+
+```bash
+# Git Worktrees有効化
+export ENABLE_WORKTREES=true
+
+# AsyncThinkでバックグラウンド投入
+asyncthink-integration.sh submit-spec \
+    --spec feature-spec.md \
+    --async-mode local \
+    --priority high
+
+# オーケストレーション実行（バックグラウンド）
+multi-ai-full-orchestrate "大規模機能実装" &
+JOB_PID=$!
+
+# 進捗監視
+asyncthink-integration.sh status "$JOB_ID"
+
+# 完了待機（最大15分）
+asyncthink-integration.sh wait "$JOB_ID" --timeout 900
+```
+
+**推奨シナリオ**: 大規模リファクタリング、複数ファイル同時変更、CI/CDパイプライン
+
+---
+
+### 🎯 Pattern 3: Quality Max（品質最大化）
+
+**組み合わせ**: TDD + Quad Review + CodeRabbit
+
+テスト駆動 + ローカルQuadレビュー + GitHub PR自動レビューの三重保証。
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                      Quality Max                                │
+├─────────────────────────────────────────────────────────────────┤
+│                                                                 │
+│  Layer 1: TDD品質保証                                          │
+│  ┌─────────────────────────────────────────────────────────┐   │
+│  │ テストファースト → 実装 → リファクタリング              │   │
+│  │ カバレッジ目標: 80%以上                                 │   │
+│  └─────────────────────────────────────────────────────────┘   │
+│                          │                                      │
+│                          ▼                                      │
+│  Layer 2: Quad Review（ローカル）                              │
+│  ┌───────────┬───────────┬───────────┬───────────┐            │
+│  │ Security  │ Quality   │ CodeRabbit│ Codex     │            │
+│  │ (Gemini)  │ (Qwen)    │ (CLI)     │ (Review)  │            │
+│  └───────────┴───────────┴───────────┴───────────┘            │
+│                          │                                      │
+│                          ▼                                      │
+│  Layer 3: CodeRabbit（GitHub PR）                              │
+│  ┌─────────────────────────────────────────────────────────┐   │
+│  │ 自動PRコメント + チーム可視化 + 継続的フィードバック    │   │
+│  └─────────────────────────────────────────────────────────┘   │
+│                                                                 │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+**実行コマンド**:
+
+```bash
+# Layer 1: TDD
+export TDD_PROFILE=quality_first
+tdd-multi-ai-cycle "セキュリティ機能"
+
+# Layer 2: Quad Review
+multi-ai-quad-review "セキュリティ機能レビュー"
+
+# Layer 3: PRを作成してCodeRabbit自動レビュー発動
+git checkout -b feature/security-feature
+git add . && git commit -m "feat: Add security feature"
+git push -u origin feature/security-feature
+gh pr create --title "Security Feature" --body "..."
+# → .coderabbit.yaml により自動レビュー開始
+```
+
+**推奨シナリオ**: セキュリティクリティカルな機能、本番リリース前、規制対応
+
+---
+
+### 🌱 Pattern 4: Starter Combo（スターターコンボ）
+
+**組み合わせ**: Lite Mode + TDD + Review
+
+1-3個のAIでも品質の高い開発を実現するライトウェイトパターン。
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                     Starter Combo                               │
+├─────────────────────────────────────────────────────────────────┤
+│                                                                 │
+│  利用可能AI数に応じた自動最適化                                │
+│                                                                 │
+│  Single (1 AI):  Claude → TDD-lite → Self-review              │
+│  Basic (2-3 AI): Claude + Gemini → TDD → Cross-review         │
+│  Standard (4-5): + Qwen/Droid → Full TDD → Multi-review       │
+│                                                                 │
+│  自動フォールバック: 不足AIは利用可能AIで代替                  │
+│                                                                 │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+**実行コマンド**:
+
+```bash
+# 現在の環境確認
+bash run lite check
+bash run lite mode  # → single / basic / standard / full
+
+# Lite Modeでオーケストレーション
+bash run lite orchestrate "新機能実装"
+
+# TDD実行（利用可能AIで自動調整）
+export TDD_PROFILE=balanced
+tdd-multi-ai-cycle "機能"
+
+# 自動ルーティングレビュー
+bash run review dispatcher
+```
+
+**推奨シナリオ**: 個人開発、学習目的、環境構築中、コスト最適化
+
+---
+
+### 📊 Pattern 5: Deep Analysis（深層分析）
+
+**組み合わせ**: CoA + Review + CodeRabbit
+
+大規模コードベースを複数視点で徹底分析。
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                     Deep Analysis                               │
+├─────────────────────────────────────────────────────────────────┤
+│                                                                 │
+│  Target: 大規模コードベース / レガシーシステム                 │
+│                                                                 │
+│  Step 1: CoA並列分析                                           │
+│  ┌───────────┬───────────┬───────────┐                        │
+│  │ Worker 1  │ Worker 2  │ Worker 3  │                        │
+│  │ アーキ分析│ セキュリティ│ パフォーマンス│                    │
+│  └─────┬─────┴─────┬─────┴─────┬─────┘                        │
+│        └───────────┼───────────┘                               │
+│                    ▼                                            │
+│              Manager統合                                        │
+│                    │                                            │
+│                    ▼                                            │
+│  Step 2: 多層レビュー                                          │
+│  ┌─────────────────────────────────────────────────────────┐   │
+│  │ Security Review → Quality Review → Enterprise Review    │   │
+│  └─────────────────────────────────────────────────────────┘   │
+│                    │                                            │
+│                    ▼                                            │
+│  Step 3: CodeRabbit継続監視                                    │
+│  ┌─────────────────────────────────────────────────────────┐   │
+│  │ PRごとの自動レビュー → 技術的負債トラッキング           │   │
+│  └─────────────────────────────────────────────────────────┘   │
+│                                                                 │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+**実行コマンド**:
+
+```bash
+# Step 1: CoA分析
+multi-ai-coa-analyze "$(find src -name '*.ts' | head -50 | xargs cat)"
+
+# Step 2: 多層レビュー
+bash run review multi-ai --type all
+
+# Step 3: CodeRabbit設定確認
+cat .coderabbit.yaml
+# PRを作成すると自動的に継続監視開始
+```
+
+**推奨シナリオ**: レガシー移行、技術的負債評価、アーキテクチャ監査
+
+---
+
+### 組み合わせ選択ガイド
+
+```
+                    ┌─────────────────┐
+                    │ 何を重視する？  │
+                    └────────┬────────┘
+                             │
+           ┌─────────────────┼─────────────────┐
+           │                 │                 │
+           ▼                 ▼                 ▼
+    ┌──────────┐      ┌──────────┐      ┌──────────┐
+    │ 品質重視 │      │ 速度重視 │      │ コスト重視│
+    └────┬─────┘      └────┬─────┘      └────┬─────┘
+         │                 │                 │
+         ▼                 ▼                 ▼
+  ┌────────────┐    ┌────────────┐    ┌────────────┐
+  │Quality Max │    │Turbo       │    │Starter     │
+  │または       │    │Parallel    │    │Combo       │
+  │Ultimate    │    │            │    │            │
+  │Pipeline    │    │            │    │            │
+  └────────────┘    └────────────┘    └────────────┘
+```
 
 ---
 
