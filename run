@@ -1,0 +1,158 @@
+#!/bin/bash
+# Unified entry point for Multi-AI Orchestrium
+# This script provides a single interface to access all functionality
+# regardless of whether legacy or new engine paths are used
+
+set -euo pipefail
+
+# Detect script directory
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# Default to new engine unless explicitly disabled
+if [[ -z "${ENABLE_LEGACY_ENGINE:-}" ]]; then
+    export ENABLE_NEW_ENGINE_LAYER=true
+fi
+
+# Function to run orchestration
+run_orchestration() {
+    if [[ "${ENABLE_NEW_ENGINE_LAYER:-false}" == "true" ]]; then
+        bash "${SCRIPT_DIR}/engine/orchestration/orchestrate.sh" "$@"
+    else
+        bash "${SCRIPT_DIR}/scripts/orchestrate/orchestrate-multi-ai.sh" "$@"
+    fi
+}
+
+# Function to run reviews
+run_review() {
+    local review_type="${1:-}"
+    shift
+    
+    if [[ "${ENABLE_NEW_ENGINE_LAYER:-false}" == "true" ]]; then
+        case "${review_type}" in
+            "dispatcher")
+                bash "${SCRIPT_DIR}/engine/review/dispatcher.sh" "$@"
+                ;;
+            "multi-ai")
+                bash "${SCRIPT_DIR}/engine/review/runners/multi-ai-review.sh" "$@"
+                ;;
+            *)
+                bash "${SCRIPT_DIR}/engine/review/ai-specific/${review_type}-review.sh" "$@"
+                ;;
+        esac
+    else
+        case "${review_type}" in
+            "dispatcher")
+                bash "${SCRIPT_DIR}/scripts/review-dispatcher.sh" "$@"
+                ;;
+            "multi-ai")
+                bash "${SCRIPT_DIR}/scripts/multi-ai-review.sh" "$@"
+                ;;
+            *)
+                bash "${SCRIPT_DIR}/scripts/${review_type}-review.sh" "$@"
+                ;;
+        esac
+    fi
+}
+
+# Function to run TDD
+run_tdd() {
+    if [[ "${ENABLE_NEW_ENGINE_LAYER:-false}" == "true" ]]; then
+        bash "${SCRIPT_DIR}/engine/tdd/tdd-orchestrator.sh" "$@"
+    else
+        bash "${SCRIPT_DIR}/scripts/tdd/tdd-multi-ai.sh" "$@"
+    fi
+}
+
+# Function to run Lite Mode
+run_lite() {
+    local lite_cmd="${1:-check}"
+    shift 2>/dev/null || true
+
+    if [[ "${ENABLE_NEW_ENGINE_LAYER:-false}" == "true" ]]; then
+        case "${lite_cmd}" in
+            "check")
+                bash "${SCRIPT_DIR}/engine/lite-mode/checker.sh" check "$@"
+                ;;
+            "recommend")
+                bash "${SCRIPT_DIR}/engine/lite-mode/checker.sh" recommend "$@"
+                ;;
+            "json")
+                bash "${SCRIPT_DIR}/engine/lite-mode/checker.sh" json "$@"
+                ;;
+            "mode")
+                bash "${SCRIPT_DIR}/engine/lite-mode/checker.sh" mode "$@"
+                ;;
+            "list")
+                bash "${SCRIPT_DIR}/engine/lite-mode/checker.sh" list "$@"
+                ;;
+            "setup")
+                bash "${SCRIPT_DIR}/engine/lite-mode/setup-wizard.sh" "$@"
+                ;;
+            "orchestrate")
+                # Source and run orchestrator
+                source "${SCRIPT_DIR}/engine/lite-mode/orchestrator.sh"
+                lite_orchestrate "$@"
+                ;;
+            *)
+                echo "Unknown lite command: ${lite_cmd}" >&2
+                echo "Available commands: check, recommend, json, mode, list, setup, orchestrate" >&2
+                exit 1
+                ;;
+        esac
+    else
+        case "${lite_cmd}" in
+            "check"|"recommend"|"json"|"mode"|"list")
+                bash "${SCRIPT_DIR}/scripts/lite-mode/lite-mode-checker.sh" "${lite_cmd}" "$@"
+                ;;
+            "setup")
+                bash "${SCRIPT_DIR}/scripts/lite-mode/setup-wizard.sh" "$@"
+                ;;
+            "orchestrate")
+                source "${SCRIPT_DIR}/scripts/lite-mode/lite-mode-orchestrator.sh"
+                lite_orchestrate "$@"
+                ;;
+            *)
+                echo "Unknown lite command: ${lite_cmd}" >&2
+                exit 1
+                ;;
+        esac
+    fi
+}
+
+# Main command routing
+case "${1:-}" in
+    "orchestrate")
+        shift
+        run_orchestration "$@"
+        ;;
+    "review")
+        shift
+        run_review "$@"
+        ;;
+    "tdd")
+        shift
+        run_tdd "$@"
+        ;;
+    "lite")
+        shift
+        run_lite "$@"
+        ;;
+    *)
+        echo "Usage: $0 {orchestrate|review|tdd|lite} [options...]" >&2
+        echo "" >&2
+        echo "Examples:" >&2
+        echo "  $0 orchestrate --help" >&2
+        echo "  $0 review dispatcher --help" >&2
+        echo "  $0 review claude --commit abc123" >&2
+        echo "  $0 tdd --help" >&2
+        echo "  $0 lite check             # Check AI availability" >&2
+        echo "  $0 lite recommend         # Show installation recommendations" >&2
+        echo "  $0 lite setup             # Run setup wizard" >&2
+        echo "  $0 lite orchestrate \"task\"  # Run with available AIs" >&2
+        echo "" >&2
+        echo "Environment variables:" >&2
+        echo "  ENABLE_NEW_ENGINE_LAYER=true  # Use new engine (default)" >&2
+        echo "  ENABLE_LEGACY_ENGINE=true     # Use legacy engine" >&2
+        exit 1
+        ;;
+esac

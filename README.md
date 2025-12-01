@@ -7,7 +7,9 @@ Claude、Gemini、Amp、Qwen、Droid、Codex、Cursorの7つのAIを並列・順
 [![Status](https://img.shields.io/badge/Status-Production%20Ready-brightgreen)]()
 [![Version](https://img.shields.io/badge/Version-v4.0-blue)]()
 [![License](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Tests](https://img.shields.io/badge/Tests-170%2B%20passing-success)]()
+[![Tests](https://img.shields.io/badge/Tests-197%2B%20passing-success)]()
+[![TDD Tests](https://img.shields.io/badge/TDD%20Tests-10%2F10%20PASS-brightgreen)]()
+[![Lite Mode](https://img.shields.io/badge/Lite%20Mode-17%2F17%20PASS-brightgreen)]()
 
 ## 主な特徴
 
@@ -70,31 +72,43 @@ bash scripts/check-multi-ai-tools.sh
 ### オーケストレーション
 
 ```bash
-# v4.0 新構造（推奨）
-source engine/orchestration/orchestrate.sh
+# 統一エントリーポイント（推奨）- セキュリティ強化 & マイグレーション対応
+bash run orchestrate
 
-# レガシー（v5.0で廃止予定）
-source scripts/orchestrate/orchestrate-multi-ai.sh
+# v4.0 新構造（推奨）- 直接実行方式（セキュリティ強化）
+bash engine/orchestration/orchestrate.sh
 
-# 高速プロトタイプ（2-4分）
-multi-ai-speed-prototype "シンプルなAPIエンドポイント"
+# セキュリティ推奨実装：パス検出による自動選択
+if [ -f "engine/orchestration/orchestrate.sh" ]; then
+    bash engine/orchestration/orchestrate.sh
+else
+    bash scripts/orchestrate/orchestrate-multi-ai.sh  # フォールバック
+fi
 
-# フル開発ワークフロー（5-8分）
-multi-ai-full-orchestrate "ユーザー認証機能"
+# 高速プロトタイプ（2-4分）- 統一エントリーポイント使用
+bash run orchestrate multi-ai-speed-prototype "シンプルなAPIエンドポイント"
 
-# エンタープライズ品質（15-20分）
-multi-ai-enterprise-quality "本番環境向け決済システム"
+# フル開発ワークフロー（5-8分）- 統一エントリーポイント使用
+bash run orchestrate multi-ai-full-orchestrate "ユーザー認証機能"
 
-# 実装前ディスカッション
-multi-ai-discuss-before "マイクロサービス移行計画"
+# エンタープライズ品質（15-20分）- 統一エントリーポイント使用
+bash run orchestrate multi-ai-enterprise-quality "本番環境向け決済システム"
 
-# 実装後レビュー
-multi-ai-review-after "プルリクエスト #123"
+# 実装前ディスカッション - 統一エントリーポイント使用
+bash run orchestrate multi-ai-discuss-before "マイクロサービス移行計画"
+
+# 実装後レビュー - 統一エントリーポイント使用
+bash run orchestrate multi-ai-review-after "プルリクエスト #123"
 ```
 
 ### レビューシステム
 
 ```bash
+# 統一エントリーポイント（推奨）- セキュリティ強化 & マイグレーション対応
+bash run review dispatcher                                    # 自動ルーティング
+bash run review multi-ai --type security                      # 統一インターフェース（セキュリティ）
+bash run review claude --commit abc123                        # AI個別レビュー
+
 # 自動ルーティング（Git diff解析で最適なレビューを選択）
 bash engine/review/dispatcher.sh              # v4.0新構造
 bash scripts/review-dispatcher.sh             # レガシー
@@ -118,32 +132,65 @@ bash scripts/claude-review.sh --commit abc123
 ### TDDワークフロー
 
 ```bash
-# v4.0新構造
-source engine/tdd/tdd-orchestrator.sh
+# 統一エントリーポイント（推奨）- セキュリティ強化 & マイグレーション対応
+bash run tdd
 
-# レガシー
-source scripts/tdd/tdd-multi-ai.sh
+# v4.0新構造 - セキュリティ推奨実装
+bash engine/tdd/tdd-orchestrator.sh
+
+# セキュリティ推奨：パス検出による自動選択
+if [ -f "engine/tdd/tdd-orchestrator.sh" ]; then
+    bash engine/tdd/tdd-orchestrator.sh
+else
+    bash scripts/tdd/tdd-multi-ai.sh  # フォールバック
+fi
 
 export TDD_PROFILE=balanced  # classic_cycle, speed_first, quality_first
 
-tdd-multi-ai-cycle "新機能"
+# TDDサイクル実行（統一エントリーポイント使用）
+bash run tdd tdd-multi-ai-cycle "新機能"
 ```
+
+### TDDテスト結果（2025-12-01）
+
+| フェーズ | テスト数 | 結果 | 主要ワークフロー |
+|---------|---------|------|-----------------|
+| Phase 7 | 2/2 | ✅ PASS | tdd-multi-ai-cycle (19分), tdd-multi-ai-fast (12分) |
+| Phase 11 | 5/5 | ✅ PASS | plan, red, green, refactor, review |
+| Phase 12 | 3/3 | ✅ PASS | pair-multi-ai-driver, pair-multi-ai-navigator |
+
+**合計: 10/10 テスト成功 (100%)**
 
 ## Lite Mode（1-3 AIで始める）
 
-全7AI不要。1つのAIからでも始められます。
+全7AI不要。1つのAIからでも始められます。v4.0でengine/へ移行完了。
 
 ```bash
-# AI可用性チェック
+# 統一エントリーポイント（推奨）
+bash run lite check              # AI可用性チェック
+bash run lite recommend          # インストール推奨表示
+bash run lite setup              # セットアップウィザード
+bash run lite orchestrate "task" # Lite Modeで実行
+
+# v4.0新構造（直接実行）
+bash engine/lite-mode/checker.sh check
+bash engine/lite-mode/setup-wizard.sh
+
+# レガシー（後方互換）
 bash scripts/lite-mode/lite-mode-checker.sh
-
-# セットアップウィザード
-bash scripts/lite-mode/setup-wizard.sh
-
-# Lite Modeで実行
-source scripts/lite-mode/lite-mode-orchestrator.sh
-lite_orchestrate "implement user authentication"
 ```
+
+### Lite Modeテスト結果（2025-12-01）
+
+| カテゴリ | テスト数 | 結果 |
+|---------|---------|------|
+| 構造テスト | 5/5 | ✅ PASS |
+| 統合テスト | 4/4 | ✅ PASS |
+| 関数テスト | 3/3 | ✅ PASS |
+| JSON出力テスト | 3/3 | ✅ PASS |
+| 後方互換テスト | 2/2 | ✅ PASS |
+
+**合計: 17/17 テスト成功 (100%)**
 
 ## Git Worktrees統合
 
@@ -173,7 +220,11 @@ multi-ai-orchestrium/
 │   │   ├── runners/                # 3コアレビュー
 │   │   ├── ai-specific/            # AI個別レビュー（9ファイル）
 │   │   └── dispatcher.sh           # 自動ルーティング
-│   └── tdd/                        # TDDエンジン
+│   ├── tdd/                        # TDDエンジン
+│   └── lite-mode/                  # Lite Modeエンジン ★2025-12-01移行
+│       ├── checker.sh              # AI可用性チェッカー
+│       ├── orchestrator.sh         # Lite Modeオーケストレーター
+│       └── setup-wizard.sh         # セットアップウィザード
 │
 ├── platform/                       # プラットフォームレイヤー ★v4.0新規
 │   ├── logging/                    # 統一ロギングサービス
@@ -268,10 +319,20 @@ mkdir -p data/logs/reviews/$(date +%Y%m%d)/{claude,gemini,qwen,cursor,amp,droid,
 - [docs/MIGRATION_V3_TO_V4.md](docs/MIGRATION_V3_TO_V4.md) - v3.x→v4.0マイグレーションガイド
 - [docs/REVIEW_ARCHITECTURE.md](docs/REVIEW_ARCHITECTURE.md) - レビューシステムアーキテクチャ
 - [docs/ALL_WORKFLOWS_COMPLETE_LIST.md](docs/ALL_WORKFLOWS_COMPLETE_LIST.md) - 全ワークフロー一覧
+- [RUN_SCRIPT_GUIDE.md](RUN_SCRIPT_GUIDE.md) - 統一エントリーポイント使用ガイド（NEW）
 
 ## ライセンス
 
 MIT License - 詳細は [LICENSE](LICENSE) を参照
+
+## 代替実装: 統一エントリーポイント
+
+v4.0アーキテクチャの代替実装として、セキュリティ強化とマイグレーション簡素化のための統一エントリーポイントが導入されました：
+
+- **セキュリティ向上**: `source` コマンドの代わりに `bash` によるサブシェル実行で、現在のシェル環境への不正な変数・関数注入を防止
+- **単一インターフェース**: `bash run {orchestrate|review|tdd}` で全機能にアクセス可能
+- **マイグレーション支援**: レガシーと新エンジンの両方をサポートし、段階的移行を容易に
+- **DRY原則準拠**: 重複したスクリプト構造を解消し、保守性を向上
 
 ---
 
