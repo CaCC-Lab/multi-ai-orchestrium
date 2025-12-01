@@ -421,6 +421,65 @@ git submodule add git@github.com:YOUR_ORG/multi-ai-orchestrium.git tools/orchest
 
 ---
 
+## 将来構想: npxラッパー
+
+現在はGit Submoduleが推奨ですが、将来的にはnpm経由での導入もサポート予定です。
+
+### 想定される使用方法
+
+```bash
+# インストール不要で即実行（将来）
+npx multi-ai-orchestrium lite check
+npx multi-ai-orchestrium orchestrate "タスク"
+
+# グローバルインストール（将来）
+npm install -g multi-ai-orchestrium
+mai lite check  # エイリアスコマンド
+```
+
+### 技術的な実装案
+
+```
+multi-ai-orchestrium/          # npmパッケージ
+├── package.json               # bin定義
+├── bin/
+│   └── mai.js                 # Node.jsエントリーポイント
+└── lib/
+    └── ... (Bashスクリプト群を同梱)
+```
+
+```javascript
+// bin/mai.js (シンプルなラッパー)
+#!/usr/bin/env node
+const { spawn } = require('child_process');
+const path = require('path');
+
+const scriptPath = path.join(__dirname, '../lib/run');
+spawn('bash', [scriptPath, ...process.argv.slice(2)], { stdio: 'inherit' });
+```
+
+### Submodule vs npxラッパー比較
+
+| 観点 | Submodule（現在） | npxラッパー（将来） |
+|-----|------------------|-------------------|
+| 導入の簡単さ | 中 | ◎ 最高 |
+| バージョン固定 | ◎ | ○（package.jsonで可） |
+| オフライン利用 | ◎ | △ |
+| CI/CD | 要設定 | 簡単 |
+| 保守コスト | 低 | 中（npm公開管理） |
+
+### 実装トリガー
+
+以下の条件が揃った場合にnpxラッパーを実装予定:
+
+1. **利用者増加**: 「もっと手軽に試したい」というフィードバック
+2. **安定性確保**: コアAPIの安定化完了
+3. **保守体制**: npm公開・更新の運用フロー確立
+
+> **Note**: Submoduleとnpxラッパーは共存可能です。プロジェクトに組み込む場合はSubmodule、一時的な利用やお試しにはnpxという使い分けを想定しています。
+
+---
+
 ## 次のステップ
 
 導入後は以下のドキュメントを参照:
