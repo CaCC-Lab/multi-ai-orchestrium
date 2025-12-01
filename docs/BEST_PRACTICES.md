@@ -5,6 +5,8 @@
 
 このドキュメントは、Multi-AI Orchestriumを効果的に活用するためのベストプラクティスをまとめています。
 
+> **初めての方へ**: プロジェクトへの導入方法は [導入ガイド (INSTALLATION_GUIDE.md)](INSTALLATION_GUIDE.md) を参照してください。Git Submodule、Subtree、直接コピーの各方式を詳しく解説しています。
+
 ---
 
 ## 目次
