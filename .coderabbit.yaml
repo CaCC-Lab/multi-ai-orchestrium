@@ -1,0 +1,57 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# Multi-AI Orchestrium - CodeRabbit Configuration
+# https://docs.coderabbit.ai/reference/configuration
+
+language: ja
+
+reviews:
+  # 自動レビュー設定
+  auto_review:
+    enabled: true
+    drafts: false
+
+  # レビュースタイル
+  profile: assertive
+  high_level_summary: true
+
+  # レビュー対象外
+  path_filters:
+    - "!scratch/**"
+    - "!logs/**"
+    - "!data/logs/**"
+    - "!*.log"
+    - "!worktrees/**"
+
+  # パス別指示
+  path_instructions:
+    - path: "scripts/**/*.sh"
+      instructions: |
+        Bashスクリプトのレビュー時:
+        - set -euo pipefail の使用を確認
+        - 入力検証（sanitize.sh）の使用を確認
+        - タイムアウト設定の妥当性を確認
+
+    - path: "engine/**/*.sh"
+      instructions: |
+        v4.0エンジン層のレビュー:
+        - 後方互換性の維持を確認
+        - 統一エントリーポイント（bash run）との整合性
+
+    - path: "config/*.yaml"
+      instructions: |
+        YAML設定のレビュー:
+        - AI役割分担の妥当性
+        - タイムアウト値の実測データとの整合性
+
+# ツール設定
+tools:
+  yamllint:
+    enabled: true
+  shellcheck:
+    enabled: true
+  gitleaks:
+    enabled: true
+
+# チャットコマンド
+chat:
+  auto_reply: true
