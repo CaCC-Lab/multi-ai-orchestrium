@@ -17,6 +17,7 @@
 6. [エラーハンドリング](#エラーハンドリング)
 7. [パフォーマンス最適化](#パフォーマンス最適化)
 8. [セキュリティ](#セキュリティ)
+9. [CodeRabbit統合](#coderabbit統合)
 
 ---
 
@@ -323,6 +324,95 @@ bash run review multi-ai --profile fast
 
 5. **ログ出力の無視**
    - `logs/`ディレクトリを定期確認
+
+---
+
+## CodeRabbit統合
+
+Multi-AI OrchestiumはCodeRabbitと2つの経路で連携します。
+
+### デュアルレビューアーキテクチャ
+
+```
+┌─────────────────────────────────────────────────────┐
+│                   開発フロー                         │
+├─────────────────────────────────────────────────────┤
+│                                                     │
+│   ローカル開発                 GitHub PR            │
+│       │                           │                │
+│       ▼                           ▼                │
+│  ┌─────────────┐          ┌─────────────┐         │
+│  │ Quad Review │          │ CodeRabbit  │         │
+│  │    (CLI)    │          │   (自動)     │         │
+│  │ タイムアウト:│          │ .coderabbit │         │
+│  │   900秒     │          │   .yaml     │         │
+│  └─────────────┘          └─────────────┘         │
+│                                                     │
+└─────────────────────────────────────────────────────┘
+```
+
+### 1. ローカルレビュー（CLI）
+
+```bash
+# Quad Review（CodeRabbit + Codex + Security + Quality）
+multi-ai-quad-review "v2.0.0リリースレビュー"
+
+# CodeRabbit単独レビュー
+bash scripts/coderabbit-review.sh --commit abc123
+```
+
+### 2. GitHub PR自動レビュー
+
+プロジェクトに`.coderabbit.yaml`を配置するとPRへの自動レビューが有効になります。
+
+```bash
+# テンプレートをコピー
+cp examples/coderabbit.yaml.example .coderabbit.yaml
+
+# プロジェクトに合わせてカスタマイズ
+vim .coderabbit.yaml
+```
+
+### 設定例（.coderabbit.yaml）
+
+```yaml
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: ja
+
+reviews:
+  auto_review:
+    enabled: true
+    drafts: false
+  profile: assertive
+  high_level_summary: true
+
+  path_filters:
+    - "!scratch/**"
+    - "!logs/**"
+    - "!node_modules/**"
+
+  path_instructions:
+    - path: "**/*.sh"
+      instructions: |
+        - set -euo pipefail の使用確認
+        - 入力検証の確認
+        - タイムアウト設定の妥当性
+
+tools:
+  shellcheck:
+    enabled: true
+  gitleaks:
+    enabled: true
+```
+
+### メリット
+
+| 観点 | ローカル（CLI） | GitHub（自動） |
+|------|---------------|---------------|
+| タイミング | コミット前/後 | PR作成時 |
+| 統合 | Quad Reviewの一部 | 単独動作 |
+| フィードバック | ターミナル出力 | PRコメント |
+| チーム共有 | ログファイル | GitHub上で可視化 |
 
 ---
 

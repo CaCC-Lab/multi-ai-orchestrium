@@ -1,0 +1,96 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# CodeRabbit Configuration Template for Multi-AI Orchestrium Projects
+# https://docs.coderabbit.ai/reference/configuration
+#
+# Usage:
+#   1. Copy this file to your project root as .coderabbit.yaml
+#   2. Customize the settings below for your project
+#   3. Commit and push to enable GitHub PR auto-review
+
+# Language for review comments (ja, en, zh, etc.)
+language: ja
+
+reviews:
+  # Auto-review settings
+  auto_review:
+    enabled: true
+    drafts: false  # Set to true to review draft PRs
+
+  # Review style: chill, assertive, or custom
+  profile: assertive
+
+  # Include high-level summary in reviews
+  high_level_summary: true
+
+  # Paths to exclude from review
+  path_filters:
+    - "!scratch/**"
+    - "!logs/**"
+    - "!data/logs/**"
+    - "!*.log"
+    - "!worktrees/**"
+    - "!node_modules/**"
+    - "!vendor/**"
+    - "!dist/**"
+    - "!build/**"
+    - "!*.min.js"
+    - "!*.min.css"
+    - "!package-lock.json"
+    - "!yarn.lock"
+
+  # Path-specific review instructions
+  path_instructions:
+    # Shell scripts
+    - path: "**/*.sh"
+      instructions: |
+        Bash script review checklist:
+        - Verify use of `set -euo pipefail`
+        - Check for input validation (sanitize.sh if using Multi-AI Orchestrium)
+        - Validate timeout settings are appropriate
+        - Ensure proper error handling
+
+    # YAML configuration
+    - path: "**/*.yaml"
+      instructions: |
+        YAML configuration review:
+        - Validate AI role assignments are appropriate
+        - Check timeout values against real-world performance data
+        - Verify schema compliance if applicable
+
+    # Python files
+    - path: "**/*.py"
+      instructions: |
+        Python code review:
+        - Check type hints usage
+        - Verify error handling patterns
+        - Review import organization
+
+    # JavaScript/TypeScript
+    - path: "**/*.{js,ts,jsx,tsx}"
+      instructions: |
+        JavaScript/TypeScript review:
+        - Check for proper error handling
+        - Verify async/await usage
+        - Review type safety (for TypeScript)
+
+# Static analysis tools
+tools:
+  # YAML linting
+  yamllint:
+    enabled: true
+
+  # Shell script linting
+  shellcheck:
+    enabled: true
+
+  # Secret detection
+  gitleaks:
+    enabled: true
+
+  # ESLint for JavaScript/TypeScript (if applicable)
+  # eslint:
+  #   enabled: true
+
+# Chat settings
+chat:
+  auto_reply: true
