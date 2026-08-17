@@ -79,13 +79,13 @@ load_fallback_map_from_config() {
         # SECURITY WARNING: These mappings send sensitive data to alternative providers.
         # Review your data handling policies for each AI before enabling fallbacks.
         declare -gA AI_FALLBACK_MAP=(
-            ["codex"]="claude"      # Codex -> Claude (both strong at code review, OpenAI->Anthropic redundancy)
-            ["qwen"]="droid"        # Qwen -> Droid (both for implementation, Alibaba->Google redundancy)
-            ["droid"]="qwen"        # Droid -> Qwen (reverse fallback, Google->Alibaba redundancy)
-            ["cursor"]="claude"     # Cursor -> Claude (IDE integration fallback, Cursor->Anthropic redundancy)
-            ["gemini"]="claude"     # Gemini -> Claude (research/security fallback, Google->Anthropic redundancy)
-            ["amp"]="gemini"        # Amp -> Gemini (PM/docs fallback, Anthropic->Google redundancy)
-            ["claude"]="gemini"     # Claude -> Gemini (strategic fallback, Anthropic->Google redundancy)
+            ["codex"]="claude cursor"       # Codex -> Claude -> Cursor (code review chain)
+            ["qwen"]="droid cursor"         # Qwen -> Droid -> Cursor (implementation chain with universal fallback)
+            ["droid"]="qwen cursor"         # Droid -> Qwen -> Cursor (implementation chain with universal fallback)
+            ["cursor"]="claude"             # Cursor -> Claude (Cursor is last resort, only Claude fallback)
+            ["gemini"]="claude cursor"      # Gemini -> Claude -> Cursor (research/security chain)
+            ["amp"]="gemini cursor"         # Amp -> Gemini -> Cursor (PM/docs chain)
+            ["claude"]="gemini cursor"      # Claude -> Gemini -> Cursor (strategic chain)
         )
     fi
 }

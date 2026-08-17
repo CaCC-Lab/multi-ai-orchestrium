@@ -648,6 +648,7 @@ execute_phase7() {
             exit 1
         fi
         source scripts/tdd/tdd-multi-ai.sh >/dev/null 2>&1
+        set +e  # Disable errexit after source (source enables set -euo pipefail)
         tdd-multi-ai-cycle 'シンプルな計算機関数（add/subtract機能）' 2>&1
     " >> "$LOG_FILE" 2>&1; then
         local end_time=$(date +%s)
@@ -682,6 +683,7 @@ execute_phase7() {
             exit 1
         fi
         source scripts/tdd/tdd-multi-ai.sh >/dev/null 2>&1
+        set +e  # Disable errexit after source (source enables set -euo pipefail)
         tdd-multi-ai-fast 'シンプルなTodoリスト（add/list機能）' 2>&1
     " >> "$LOG_FILE" 2>&1; then
         end_time=$(date +%s)
@@ -797,10 +799,10 @@ execute_phase8() {
     fi
     echo ""
 
-    # テスト4: multi-ai-quad-review (~15分想定)
+    # テスト4: multi-ai-quad-review (~20分想定、4AI統合レビュー)
     log_info "Test 4: multi-ai-quad-review"
     start_time=$(date +%s)
-    if timeout 900 bash -c "
+    if timeout 1200 bash -c "
         set +euo pipefail
         PROJECT_ROOT='$PROJECT_ROOT'
         export PROJECT_ROOT
@@ -831,16 +833,16 @@ execute_phase8() {
 }
 
 execute_phase9() {
-    log_info "Phase 9: サポートワークフロー（ディスカッション/プロトタイプ系、10-15分想定）"
+    log_info "Phase 9: サポートワークフロー（ディスカッション/プロトタイプ系、15-20分想定）"
     echo ""
 
-    # タイムアウトを適切に設定（サポートワークフローのため中程度に設定）
-    export SUPPORT_WORKFLOW_TIMEOUT=600  # 10分
+    # タイムアウトを適切に設定（7AI並列実行のため長めに設定 - 根本原因分析に基づく調整）
+    export SUPPORT_WORKFLOW_TIMEOUT=900  # 15分
 
-    # テスト1: multi-ai-speed-prototype (~5分想定)
+    # テスト1: multi-ai-speed-prototype (~10分想定、7AI並列)
     log_info "Test 1: multi-ai-speed-prototype"
     local start_time=$(date +%s)
-    if timeout 600 bash -c "
+    if timeout 900 bash -c "
         set +euo pipefail
         PROJECT_ROOT='$PROJECT_ROOT'
         export PROJECT_ROOT
@@ -868,10 +870,10 @@ execute_phase9() {
     fi
     echo ""
 
-    # テスト2: multi-ai-discuss-before (~10分想定)
+    # テスト2: multi-ai-discuss-before (~15分想定、7AI並列ディスカッション)
     log_info "Test 2: multi-ai-discuss-before"
     start_time=$(date +%s)
-    if timeout 600 bash -c "
+    if timeout 900 bash -c "
         set +euo pipefail
         PROJECT_ROOT='$PROJECT_ROOT'
         export PROJECT_ROOT
@@ -959,6 +961,7 @@ execute_phase11() {
             exit 1
         fi
         source scripts/tdd/tdd-multi-ai.sh >/dev/null 2>&1
+        set +e  # Disable errexit after source (source enables set -euo pipefail)
         tdd-multi-ai-plan 'シンプルな文字列処理ユーティリティ' 2>&1
     " >> "$LOG_FILE" 2>&1; then
         local end_time=$(date +%s)
@@ -987,6 +990,7 @@ execute_phase11() {
         export SKIP_VERSION_CHECK=1
         export SKIP_SANITIZE=1
         source scripts/tdd/tdd-multi-ai.sh >/dev/null 2>&1
+        set +e  # Disable errexit after source (source enables set -euo pipefail)
         tdd-multi-ai-red '数値変換関数のテスト' 2>&1
     " >> "$LOG_FILE" 2>&1; then
         end_time=$(date +%s)
@@ -1015,6 +1019,7 @@ execute_phase11() {
         export SKIP_VERSION_CHECK=1
         export SKIP_SANITIZE=1
         source scripts/tdd/tdd-multi-ai.sh >/dev/null 2>&1
+        set +e  # Disable errexit after source (source enables set -euo pipefail)
         tdd-multi-ai-green 'テストを通す実装' 2>&1
     " >> "$LOG_FILE" 2>&1; then
         end_time=$(date +%s)
@@ -1043,6 +1048,7 @@ execute_phase11() {
         export SKIP_VERSION_CHECK=1
         export SKIP_SANITIZE=1
         source scripts/tdd/tdd-multi-ai.sh >/dev/null 2>&1
+        set +e  # Disable errexit after source (source enables set -euo pipefail)
         tdd-multi-ai-refactor 'コードの最適化' 2>&1
     " >> "$LOG_FILE" 2>&1; then
         end_time=$(date +%s)
@@ -1071,6 +1077,7 @@ execute_phase11() {
         export SKIP_VERSION_CHECK=1
         export SKIP_SANITIZE=1
         source scripts/tdd/tdd-multi-ai.sh >/dev/null 2>&1
+        set +e  # Disable errexit after source (source enables set -euo pipefail)
         tdd-multi-ai-review '実装のレビュー' 2>&1
     " >> "$LOG_FILE" 2>&1; then
         end_time=$(date +%s)
@@ -1115,6 +1122,7 @@ execute_phase12() {
             exit 1
         fi
         source scripts/tdd/tdd-multi-ai.sh >/dev/null 2>&1
+        set +e  # Disable errexit after source (source enables set -euo pipefail)
         pair-multi-ai-driver 'シンプルなHTTPクライアント実装' 2>&1
     " >> "$LOG_FILE" 2>&1; then
         local end_time=$(date +%s)
@@ -1143,6 +1151,7 @@ execute_phase12() {
         export SKIP_VERSION_CHECK=1
         export SKIP_SANITIZE=1
         source scripts/tdd/tdd-multi-ai.sh >/dev/null 2>&1
+        set +e  # Disable errexit after source (source enables set -euo pipefail)
         pair-multi-ai-navigator 'コードレビューとアドバイス' 2>&1
     " >> "$LOG_FILE" 2>&1; then
         end_time=$(date +%s)

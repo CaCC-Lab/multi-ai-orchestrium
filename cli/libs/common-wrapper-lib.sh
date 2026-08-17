@@ -45,26 +45,34 @@ INPUT=""
 # Args: None
 # Returns: 0 on success, 1 on failure
 # Side effects: Sets AGENTS_ENABLED global variable
+#
+# IMPORTANT: Uses LIB_DIR (this file's directory) for dependencies,
+# NOT SCRIPT_DIR (which may be set by calling wrapper scripts)
 
 wrapper_load_dependencies() {
-  # Resolve SCRIPT_DIR if not already set
+  # LIB_DIR: Always resolve to THIS library's directory (cli/libs/)
+  # This is independent of SCRIPT_DIR which may be set by calling wrappers
+  local LIB_DIR
+  LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+  # Resolve SCRIPT_DIR if not already set (for backward compatibility)
   if [[ -z "${SCRIPT_DIR:-}" ]]; then
-    SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+    SCRIPT_DIR="$LIB_DIR"
   fi
 
-  # Load AGENTS.md task classification utilities
-  if [[ -f "$SCRIPT_DIR/agents-utils.sh" ]]; then
-    source "$SCRIPT_DIR/agents-utils.sh"
+  # Load AGENTS.md task classification utilities from LIB_DIR
+  if [[ -f "$LIB_DIR/agents-utils.sh" ]]; then
+    source "$LIB_DIR/agents-utils.sh"
     AGENTS_ENABLED=true
   else
     AGENTS_ENABLED=false
   fi
 
-  # Load VibeLogger library
-  if [[ -f "$SCRIPT_DIR/vibe-logger-lib.sh" ]]; then
-    source "$SCRIPT_DIR/vibe-logger-lib.sh"
+  # Load VibeLogger library from LIB_DIR
+  if [[ -f "$LIB_DIR/vibe-logger-lib.sh" ]]; then
+    source "$LIB_DIR/vibe-logger-lib.sh"
   else
-    echo "WARNING: VibeLogger library not found, logging disabled" >&2
+    echo "WARNING: VibeLogger library not found at $LIB_DIR, logging disabled" >&2
   fi
 
   return 0

@@ -146,14 +146,17 @@ run_test() {
         source $source_script >/dev/null 2>&1
         source_result=\$?
         if [[ \$source_result -ne 0 ]]; then
-            echo "ERROR: Failed to source $source_script (exit code: \$source_result)" >&2
+            echo \"ERROR: Failed to source $source_script - exit code: \$source_result\" >&2
             exit 1
         fi
         # 関数が定義されているか確認
         if ! declare -f $workflow_func >/dev/null 2>&1; then
-            echo "ERROR: Function $workflow_func not found after sourcing" >&2
+            echo \"ERROR: Function $workflow_func not found after sourcing\" >&2
             exit 1
         fi
+        # CRITICAL FIX: sourceされたスクリプトがset -euo pipefailを再有効化するため
+        # ワークフロー実行前にset +eを再適用（7AI根本原因分析に基づく修正）
+        set +e
         $workflow_func '$task' 2>&1
     " 2>&1)
     local exit_code=$?

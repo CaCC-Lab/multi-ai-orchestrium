@@ -929,20 +929,59 @@ Focus: code readability, documentation gaps, developer workflow"
     local cursor_pid=$!
 
     # Wait for all analyses (with error tolerance)
+    # 7AI Consensus Fix (2025-12-01): Prevent False Positive by tracking individual AI success
     local all_success=true
-    for pid in $claude_pid $gemini_pid $amp_pid $qwen_pid $cursor_pid; do
-        wait "$pid" || {
-            log_warning "AI analysis process failed or timed out (PID: $pid)"
+    local success_count=0
+    local total_count=5
+
+    # AI名とPIDのマッピング（デバッグ改善）
+    declare -A ai_pids=(
+        ["claude"]="$claude_pid"
+        ["gemini"]="$gemini_pid"
+        ["amp"]="$amp_pid"
+        ["qwen"]="$qwen_pid"
+        ["cursor"]="$cursor_pid"
+    )
+
+    # 各AIの結果を追跡
+    for ai_name in claude gemini amp qwen cursor; do
+        local pid="${ai_pids[$ai_name]}"
+        if wait "$pid"; then
+            log_success "[$ai_name] Analysis completed (PID: $pid)"
+            ((success_count++)) || true
+        else
+            log_warning "[$ai_name] Analysis failed or timed out (PID: $pid)"
             all_success=false
-        }
+        fi
     done
 
-    log_success "5 AI analyses completed"
+    # 結果判定と適切なログ出力（False Positive防止）
+    local phase2_status="success"
+    local phase2_return_code=0
+    if [[ $success_count -eq 0 ]]; then
+        log_error "All $total_count AI analyses failed"
+        phase2_status="failed"
+        phase2_return_code=2  # 全失敗
+    elif [[ $success_count -eq $total_count ]]; then
+        log_success "All $total_count AI analyses completed successfully"
+        phase2_status="success"
+        phase2_return_code=0  # 全成功
+    else
+        log_warning "Partial success: $success_count/$total_count AI analyses completed"
+        phase2_status="partial"
+        phase2_return_code=1  # 部分成功（Graceful Degradation）
+    fi
 
     # VibeLogger: phase.done (Phase 2)
     local phase2_end=$(get_timestamp_ms)
     local phase2_time=$((phase2_end - phase2_start))
-    vibe_phase_done "5AI Parallel Analysis" "2" "$([ "$all_success" = true ] && echo 'success' || echo 'partial')" "$phase2_time"
+    vibe_phase_done "5AI Parallel Analysis" "2" "$phase2_status" "$phase2_time"
+
+    # 全失敗の場合は即座にreturn（False Positive防止）
+    if [[ $phase2_return_code -eq 2 ]]; then
+        log_error "Aborting workflow due to complete AI analysis failure"
+        return 2
+    fi
 
     # ============================================================================
     # PHASE 3: Consensus Synthesis & Comprehensive Report

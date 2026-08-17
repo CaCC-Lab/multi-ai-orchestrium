@@ -1,0 +1,190 @@
+# Auth API Configuration
+# Version: 1.0.0
+# Integration: Multi-AI Orchestrium
+
+# API Server Configuration
+api_server:
+  host: "0.0.0.0"
+  port: 8000
+  reload: true
+  debug: false
+  workers: 1  # For development, increase for production
+
+# Database Configuration
+database:
+  # SQLite for development
+  url: "sqlite:///./auth.db"
+  echo: false  # Set to true for SQL query logging
+  
+  # PostgreSQL for production (uncomment and configure)
+  # url: "postgresql://user:password@localhost:5432/multi_ai_orchestrium"
+  # pool_size: 5
+  # max_overflow: 10
+  # pool_timeout: 30
+  # pool_recycle: 3600
+
+# Security Configuration
+security:
+  # JWT Configuration
+  jwt:
+    secret_key: "your-secret-key-here-change-in-production"  # CHANGE IN PRODUCTION
+    algorithm: "HS256"
+    access_token_expire_minutes: 30
+    refresh_token_expire_days: 7
+  
+  # Password Policy
+  password:
+    min_length: 8
+    require_uppercase: true
+    require_lowercase: true
+    require_digit: true
+    require_special: true
+  
+  # Rate Limiting
+  rate_limit:
+    max_login_attempts: 5
+    login_attempt_window_minutes: 15
+    account_lock_duration_minutes: 30
+  
+  # CORS Configuration
+  cors:
+    allow_origins:
+      - "*"  # CHANGE IN PRODUCTION to specific origins
+    allow_credentials: true
+    allow_methods:
+      - "*"
+    allow_headers:
+      - "*"
+
+# VibeLogger Integration
+vibe_logger:
+  enabled: true
+  log_dir: "logs/vibe"  # Relative to project root
+  tool_name: "AuthAPI"
+  events:
+    - "auth.login.start"
+    - "auth.login.success"
+    - "auth.login.failure"
+    - "auth.register.success"
+    - "auth.register.failure"
+    - "auth.password.change"
+    - "auth.token.refresh"
+    - "auth.rate_limit.exceeded"
+    - "auth.account.locked"
+    - "api.request"
+    - "api.health_check"
+    - "security.*"
+
+# Multi-AI Integration
+multi_ai_integration:
+  enabled: true
+  workflow_user:
+    email: "ai-workflow@multi-ai-orchestrium.local"
+    role: "ADMIN"
+    # Password should be set via AI_WORKFLOW_PASSWORD environment variable
+  
+  # Health Check Configuration
+  health_check:
+    enabled: true
+    check_interval_seconds: 60
+    components:
+      - "database"
+      - "vibe_logger"
+      - "multi_ai_system"
+  
+  # CLI Helper Script
+  cli_helper:
+    script_path: "scripts/auth-api-helper.sh"
+    timeout_seconds: 30
+    auto_retry: true
+    max_retries: 3
+
+# Logging Configuration
+logging:
+  level: "INFO"  # DEBUG, INFO, WARNING, ERROR, CRITICAL
+  format: "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+  
+  # File logging
+  file:
+    enabled: true
+    path: "logs/api/auth-api.log"
+    max_bytes: 10485760  # 10MB
+    backup_count: 5
+  
+  # Console logging
+  console:
+    enabled: true
+    colorize: true
+
+# Feature Flags
+features:
+  # User Management
+  user_registration_enabled: true
+  email_verification_required: false  # Not implemented yet
+  two_factor_auth_enabled: false      # Not implemented yet
+  
+  # OAuth2 Integration (future)
+  oauth2:
+    google_enabled: false
+    github_enabled: false
+  
+  # Advanced Features
+  activity_logging_enabled: true
+  audit_trail_enabled: true
+  metrics_collection_enabled: true
+
+# Production Environment Overrides
+# These values should be set via environment variables in production
+environment_overrides:
+  SECRET_KEY: "env:SECRET_KEY"
+  DATABASE_URL: "env:DATABASE_URL"
+  CORS_ALLOW_ORIGINS: "env:CORS_ALLOW_ORIGINS"
+  AI_WORKFLOW_PASSWORD: "env:AI_WORKFLOW_PASSWORD"
+  LOG_LEVEL: "env:LOG_LEVEL"
+
+# Monitoring & Observability
+monitoring:
+  enabled: false  # Enable in production
+  prometheus:
+    enabled: false
+    port: 9090
+    path: "/metrics"
+  
+  # Health check endpoints
+  health_endpoints:
+    basic: "/health"
+    detailed: "/health/detailed"
+
+# Backup & Recovery
+backup:
+  enabled: false  # Enable in production
+  database:
+    schedule: "0 2 * * *"  # Daily at 2 AM
+    retention_days: 30
+    backup_dir: "backups/database"
+  
+  logs:
+    retention_days: 90
+    archive_dir: "archives/logs"
+
+# Notes
+notes: |
+  Auth API Configuration for Multi-AI Orchestrium
+  
+  IMPORTANT: 
+  - Change SECRET_KEY in production
+  - Configure proper CORS origins
+  - Use PostgreSQL for production
+  - Enable SSL/TLS in production
+  - Set strong AI_WORKFLOW_PASSWORD
+  
+  Integration with Multi-AI System:
+  - VibeLogger: Structured logging to logs/vibe/YYYYMMDD/*.jsonl
+  - CLI Helper: scripts/auth-api-helper.sh for AI workflow authentication
+  - Health Check: /health/detailed monitors entire Multi-AI system
+  
+  Quick Start:
+  1. Start API: cd api_platform && uvicorn api.main:app --reload
+  2. Test: bash scripts/auth-api-helper.sh check
+  3. Register AI user: bash scripts/auth-api-helper.sh register ai-workflow@example.com password123 ADMIN
+  4. Workflow auth: export AI_WORKFLOW_PASSWORD="password123" && bash scripts/auth-api-helper.sh ai-auth
